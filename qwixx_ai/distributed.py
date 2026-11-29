@@ -575,6 +575,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             if self.path=='/favicon.svg':return self.reply(FAVICON_SVG,ctype='image/svg+xml')
+            if self.path=='/about':
+                return self.reply("""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play Qwixx Online Against AI | Qwixx AI</title>
+<meta name="description" content="Play Qwixx online against AI opponents, practice dice-game strategy and challenge the champion.">
+</head><body><main>
+<h1>Play Qwixx online against AI</h1>
+<p>Practice the fast-paced dice game against computer opponents in your browser. Choose a difficulty, mark your scorecard and compete for the highest score.</p>
+<h2>How to play</h2>
+<p>Mark numbers from left to right in four colored rows. Skipped numbers cannot be marked later. More marks in a row earn more points; penalties reduce your score.</p>
+<h2>Challenge the champion</h2>
+<p>Test your strategy in a one-on-one game against the champion AI.</p>
+<p><a href="/">Play Qwixx now</a></p>
+<p>This is an independent fan-made game implementation.</p>
+</main></body></html>""",ctype='text/html; charset=utf-8')
             if self.path in ('/', '/training'):
                 page=DASHBOARD_HTML
                 if not BROWSER_TRAINING_ENABLED:
