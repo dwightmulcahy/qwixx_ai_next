@@ -585,6 +585,14 @@ class Handler(BaseHTTPRequestHandler):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Play Qwixx Online Against AI | Qwixx AI</title>
 <link rel="canonical" href="https://qwixx.dwights.dev/about">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Play Qwixx Online Against AI">
+<meta property="og:description" content="Practice dice-game strategy and challenge the champion AI.">
+<meta property="og:url" content="https://qwixx.dwights.dev/about">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Play Qwixx Online Against AI">
+<meta name="twitter:description" content="Practice dice-game strategy and challenge the champion AI.">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Qwixx AI","url":"https://qwixx.dwights.dev/","applicationCategory":"GameApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript for gameplay","description":"Independent fan-made dice game with AI opponents and a champion challenge."}</script>
 <meta name="description" content="Play Qwixx online against AI opponents, practice dice-game strategy and challenge the champion.">
 </head><body><main>
 <h1>Play Qwixx online against AI</h1>
