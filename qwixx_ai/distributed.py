@@ -599,8 +599,18 @@ class Handler(BaseHTTPRequestHandler):
 <p>Practice the fast-paced dice game against computer opponents in your browser. Choose a difficulty, mark your scorecard and compete for the highest score.</p>
 <h2>How to play</h2>
 <p>Mark numbers from left to right in four colored rows. Skipped numbers cannot be marked later. More marks in a row earn more points; penalties reduce your score.</p>
+<h2>Rules and scoring</h2>
+<p>The red and yellow rows ascend from 2 to 12; the green and blue rows descend from 12 to 2. On each turn, all players may mark the sum of the two white dice. The active player may then mark the sum of one white die and one colored die in that color's row.</p>
+<p>Only the active player takes a five-point penalty if they make no mark during their turn. To mark the final number of a row, you must already have at least five marks in that row. Locking the row adds a mark for the lock and closes that color to everyone.</p>
+<p>The game ends when two colors are locked or a player receives a fourth penalty. A row with n marks scores n(n+1)/2 points: five marks score 15, six score 21, and seven score 28. Subtract five points per penalty from the total.</p>
+<h2>Strategy</h2>
+<ul><li>Early in the game, prefer marks that skip few numbers, preserving future opportunities.</li>
+<li>Compare the benefit of an immediate mark against the numbers it permanently skips.</li>
+<li>Build rows with multiple marks: each additional mark is worth more than the previous one.</li>
+<li>Before locking a color, compare your score and remaining opportunities with those of your opponents. Closing a row can help a rival as well as yourself.</li>
+<li>When behind late in the game, consider whether keeping the game open gives you a better chance to catch up.</li></ul>
 <h2>Challenge the champion</h2>
-<p>Test your strategy in a one-on-one game against the champion AI.</p>
+<p>Test your strategy in a one-on-one game against the champion AI. Select Challenge the Champion when starting a new game. Compare your results over repeated games rather than judging your skill from one lucky or unlucky roll.</p>
 <p><a href="/">Play Qwixx now</a></p>
 <p>This is an independent fan-made game implementation.</p>
 </main></body></html>""",ctype='text/html; charset=utf-8')
