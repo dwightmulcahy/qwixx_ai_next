@@ -575,11 +575,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             if self.path=='/favicon.svg':return self.reply(FAVICON_SVG,ctype='image/svg+xml')
+            if self.path=='/robots.txt':
+                return self.reply('User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /training\nSitemap: https://qwixx.dwights.dev/sitemap.xml\n',ctype='text/plain; charset=utf-8')
+            if self.path=='/sitemap.xml':
+                return self.reply('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://qwixx.dwights.dev/</loc></url><url><loc>https://qwixx.dwights.dev/about</loc></url></urlset>',ctype='application/xml; charset=utf-8')
             if self.path=='/about':
                 return self.reply("""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Play Qwixx Online Against AI | Qwixx AI</title>
+<link rel="canonical" href="https://qwixx.dwights.dev/about">
 <meta name="description" content="Play Qwixx online against AI opponents, practice dice-game strategy and challenge the champion.">
 </head><body><main>
 <h1>Play Qwixx online against AI</h1>
