@@ -38,7 +38,8 @@ def test_public_about_without_authentication_or_javascript():
         assert parser.description
         assert "/" in parser.links
         assert "Challenge the champion" in page
-        assert "<script" not in page
+        assert '<script type="application/ld+json">' in page
+        assert "<script src=" not in page
     finally:
         server.shutdown()
         server.server_close()
@@ -68,6 +69,51 @@ def test_search_engine_discovery():
         }
         with urlopen(base + "/about", timeout=5) as response:
             assert '<link rel="canonical" href="https://qwixx.dwights.dev/about">' in response.read().decode()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_social_and_structured_metadata():
+    import json
+
+    class MetadataParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.metadata = {}
+            self.in_json = False
+            self.data = ""
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "meta":
+                self.metadata[attrs.get("property", attrs.get("name"))] = attrs.get("content")
+            if tag == "script" and attrs.get("type") == "application/ld+json":
+                self.in_json = True
+
+        def handle_endtag(self, tag):
+            if tag == "script":
+                self.in_json = False
+
+        def handle_data(self, data):
+            if self.in_json:
+                self.data += data
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with urlopen(f"http://127.0.0.1:{server.server_port}/about", timeout=5) as response:
+            parser = MetadataParser()
+            parser.feed(response.read().decode())
+        assert parser.metadata["og:url"] == "https://qwixx.dwights.dev/about"
+        assert parser.metadata["og:title"] == parser.metadata["twitter:title"]
+        assert parser.metadata["twitter:card"] == "summary"
+        data = json.loads(parser.data)
+        assert data["@type"] == "WebApplication"
+        assert data["url"] == "https://qwixx.dwights.dev/"
+        assert data["applicationCategory"] == "GameApplication"
     finally:
         server.shutdown()
         server.server_close()
