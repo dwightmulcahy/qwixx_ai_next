@@ -38,6 +38,10 @@ def test_public_about_without_authentication_or_javascript():
         assert parser.description
         assert "/" in parser.links
         assert "Challenge the champion" in page
+        assert "<h2>Rules and scoring</h2>" in page
+        assert "<h2>Strategy</h2>" in page
+        assert "five marks score 15" in page
+        assert "fourth penalty" in page
         assert '<script type="application/ld+json">' in page
         assert "<script src=" not in page
     finally:
