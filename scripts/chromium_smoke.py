@@ -18,6 +18,28 @@ def dismiss_first_roller(page):
     dialog.wait_for(state="detached", timeout=5000)
 
 
+def verify_public_page(browser):
+    context = browser.new_context(java_script_enabled=False)
+    try:
+        page = context.new_page()
+        response = page.goto("http://127.0.0.1:18765/about")
+        assert response.status == 200
+        assert page.title()
+        assert page.locator("html").get_attribute("lang") == "en"
+        assert page.get_by_role("main").count() == 1
+        assert page.get_by_role("heading", level=1).count() == 1
+        assert page.locator('meta[name="description"]').get_attribute("content")
+        assert page.locator('link[rel="canonical"]').get_attribute("href").endswith("/about")
+        link = page.get_by_role("link", name="Play Qwixx now")
+        assert link.is_visible()
+        page.keyboard.press("Tab")
+        assert link.evaluate("(element) => element === document.activeElement")
+        page.keyboard.press("Enter")
+        page.wait_for_url("http://127.0.0.1:18765/")
+    finally:
+        context.close()
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="qwixx-smoke-") as directory:
         env = dict(os.environ, QWIXX_DATA=str(Path(directory) / "runs"), QWIXX_CENTRAL_WORKERS="0")
@@ -40,6 +62,7 @@ def main():
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
                 try:
+                    verify_public_page(browser)
                     page = browser.new_page()
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
