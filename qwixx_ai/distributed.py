@@ -1,5 +1,6 @@
 """Centralized training coordinator with browser-generated, server-verified games."""
 import socket
+from urllib.parse import urlsplit
 import json, os, random, secrets, threading, time, copy, uuid, sqlite3, smtplib, logging, hashlib, base64, re
 from collections import deque
 from pathlib import Path
@@ -23,6 +24,20 @@ ROOT=Path(os.getenv('QWIXX_DATA', Path.cwd()/'runs'))
 ROOT.mkdir(parents=True,exist_ok=True)
 WORKER_TOKEN=os.getenv('QWIXX_WORKER_TOKEN','')
 ADMIN_TOKEN=os.getenv('QWIXX_ADMIN_TOKEN','')
+DEFAULT_PUBLIC_ORIGIN='https://qwixx.dwights.dev'
+
+
+def public_origin(value):
+    """Accept only an HTTP(S) origin, never request-derived host headers."""
+    if not re.fullmatch(r'https?://[A-Za-z0-9.-]+(?::[0-9]+)?/?', value):
+        raise ValueError('QWIXX_PUBLIC_ORIGIN must be an HTTP(S) origin')
+    parsed=urlsplit(value)
+    if not parsed.hostname or parsed.port == 0:
+        raise ValueError('QWIXX_PUBLIC_ORIGIN must have a valid host and port')
+    return value.rstrip('/')
+
+
+PUBLIC_ORIGIN=public_origin(os.getenv('QWIXX_PUBLIC_ORIGIN', DEFAULT_PUBLIC_ORIGIN))
 MAX_BODY=350_000
 MAX_PENDING=500
 MAX_BROWSER_WORKERS=max(1,min(8,int(os.getenv('QWIXX_MAX_BROWSER_WORKERS','2'))))
@@ -576,9 +591,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path=='/favicon.svg':return self.reply(FAVICON_SVG,ctype='image/svg+xml')
             if self.path=='/robots.txt':
-                return self.reply('User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /training\nSitemap: https://qwixx.dwights.dev/sitemap.xml\n',ctype='text/plain; charset=utf-8')
+                return self.reply('User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /training\nSitemap: https://qwixx.dwights.dev/sitemap.xml\n'.replace(DEFAULT_PUBLIC_ORIGIN,PUBLIC_ORIGIN),ctype='text/plain; charset=utf-8')
             if self.path=='/sitemap.xml':
-                return self.reply('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://qwixx.dwights.dev/</loc></url><url><loc>https://qwixx.dwights.dev/about</loc></url></urlset>',ctype='application/xml; charset=utf-8')
+                return self.reply('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://qwixx.dwights.dev/</loc></url><url><loc>https://qwixx.dwights.dev/about</loc></url></urlset>'.replace(DEFAULT_PUBLIC_ORIGIN,PUBLIC_ORIGIN),ctype='application/xml; charset=utf-8')
             if self.path=='/about':
                 return self.reply("""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -613,9 +628,9 @@ class Handler(BaseHTTPRequestHandler):
 <p>Test your strategy in a one-on-one game against the champion AI. Select Challenge the Champion when starting a new game. Compare your results over repeated games rather than judging your skill from one lucky or unlucky roll.</p>
 <p><a href="/">Play Qwixx now</a></p>
 <p>This is an independent fan-made game implementation.</p>
-</main></body></html>""",ctype='text/html; charset=utf-8')
+</main></body></html>""".replace(DEFAULT_PUBLIC_ORIGIN,PUBLIC_ORIGIN),ctype='text/html; charset=utf-8')
             if self.path in ('/', '/training'):
-                page=DASHBOARD_HTML
+                page=DASHBOARD_HTML.replace(DEFAULT_PUBLIC_ORIGIN,PUBLIC_ORIGIN)
                 if not BROWSER_TRAINING_ENABLED:
                     page=page.replace('<button id="workerToggle" onclick="toggleBrowserWorkers()">Start browser training</button>', '<p>Browser training disabled on this deployment.</p>')
                 return self.reply(page,ctype='text/html; charset=utf-8')
