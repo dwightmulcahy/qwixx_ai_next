@@ -15,7 +15,7 @@ BUILD_DATE = os.getenv('QWIXX_BUILD_DATE', '').strip()
 PYTHON_VERSION = platform.python_version()
 RUNTIME_ARCH = platform.machine() or 'unknown'
 
-HTML='''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Play Qwixx against AI opponents with multiple difficulty levels, move analysis, and optional browser-assisted training."><title>Qwixx AI</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>
+HTML='''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Play Qwixx against AI opponents with multiple difficulty levels, move analysis, and optional browser-assisted training."><title>Play Qwixx Online Against AI | Qwixx AI</title><link rel="canonical" href="https://qwixx.dwights.dev/"><meta property="og:type" content="website"><meta property="og:title" content="Play Qwixx Online Against AI"><meta property="og:description" content="Practice dice-game strategy and challenge AI opponents."><meta property="og:url" content="https://qwixx.dwights.dev/"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="Play Qwixx Online Against AI"><meta name="twitter:description" content="Practice dice-game strategy and challenge AI opponents."><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>
 
 body{font:16px system-ui;background:#111827;color:#f9fafb;max-width:1280px;margin:24px auto;padding:0 16px}
 h1{margin-bottom:4px}.hint{color:#9ca3af}button{cursor:pointer;background:#374151;color:white;border:1px solid #6b7280;border-radius:7px;padding:9px 14px;margin:4px}button:hover{background:#4b5563}button.legal{background:#2563eb}a{color:#93c5fd}
@@ -569,7 +569,7 @@ loadPlayers().then(()=>{if(!authAvailable)return reset();if(maybeShowWelcome())r
 <a class="about-link" href="https://github.com/dwightmulcahy" target="_blank" rel="noopener noreferrer">More Projects<span>Explore active projects and developer work</span></a>
 </div>
 </div>
-</section></body></html>'''
+</section><footer><nav aria-label="Game information"><a href="/about">Qwixx rules, strategy and Champion guide</a></nav></footer></body></html>'''
 
 HTML = (HTML
         .replace('id="app-version" class="build-info-trigger" data-action="open-build-info" aria-haspopup="dialog" aria-controls="build-info-modal"></button>',
