@@ -7,6 +7,7 @@ from .model import choose,load
 from .heuristic_v2 import heuristic_v2
 from .champion import live_champion
 from .favicon import FAVICON_SVG
+from .social_preview import SOCIAL_PREVIEW_PNG
 
 # Supplied by the image build; no Git repository is required at runtime.
 GIT_VERSION = os.getenv('QWIXX_GIT_VERSION', '').strip()
@@ -15,7 +16,7 @@ BUILD_DATE = os.getenv('QWIXX_BUILD_DATE', '').strip()
 PYTHON_VERSION = platform.python_version()
 RUNTIME_ARCH = platform.machine() or 'unknown'
 
-HTML='''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Play Qwixx against AI opponents with multiple difficulty levels, move analysis, and optional browser-assisted training."><title>Play Qwixx Online Against AI | Qwixx AI</title><link rel="canonical" href="https://qwixx.dwights.dev/"><meta property="og:type" content="website"><meta property="og:title" content="Play Qwixx Online Against AI"><meta property="og:description" content="Practice dice-game strategy and challenge AI opponents."><meta property="og:url" content="https://qwixx.dwights.dev/"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="Play Qwixx Online Against AI"><meta name="twitter:description" content="Practice dice-game strategy and challenge AI opponents."><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>
+HTML='''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Play Qwixx against AI opponents with multiple difficulty levels, move analysis, and optional browser-assisted training."><title>Play Qwixx Online Against AI | Qwixx AI</title><link rel="canonical" href="https://qwixx.dwights.dev/"><meta property="og:type" content="website"><meta property="og:title" content="Play Qwixx Online Against AI"><meta property="og:description" content="Practice dice-game strategy and challenge AI opponents."><meta property="og:url" content="https://qwixx.dwights.dev/"><meta property="og:image" content="https://qwixx.dwights.dev/social-preview.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Qwixx AI: colorful dice and scorecard"><meta name="twitter:image" content="https://qwixx.dwights.dev/social-preview.png"><meta name="twitter:image:alt" content="Qwixx AI: colorful dice and scorecard"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Play Qwixx Online Against AI"><meta name="twitter:description" content="Practice dice-game strategy and challenge AI opponents."><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>
 
 body{font:16px system-ui;background:#111827;color:#f9fafb;max-width:1280px;margin:24px auto;padding:0 16px}
 h1{margin-bottom:4px}.hint{color:#9ca3af}button{cursor:pointer;background:#374151;color:white;border:1px solid #6b7280;border-radius:7px;padding:9px 14px;margin:4px}button:hover{background:#4b5563}button.legal{background:#2563eb}a{color:#93c5fd}
@@ -687,6 +688,9 @@ def serve(host='127.0.0.1',port=8765,model_path=None):
     session=Session(load(model_path) if model_path else None)
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path=='/social-preview.png':
+                body=SOCIAL_PREVIEW_PNG
+                self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
             if self.path=='/favicon.svg':
                 body=FAVICON_SVG.encode();self.send_response(200);self.send_header('Content-Type','image/svg+xml');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
             if self.path=='/training':
