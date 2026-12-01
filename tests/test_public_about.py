@@ -113,7 +113,7 @@ def test_social_and_structured_metadata():
             parser.feed(response.read().decode())
         assert parser.metadata["og:url"] == "https://qwixx.dwights.dev/about"
         assert parser.metadata["og:title"] == parser.metadata["twitter:title"]
-        assert parser.metadata["twitter:card"] == "summary"
+        assert parser.metadata["twitter:card"] == "summary_large_image"
         data = json.loads(parser.data)
         assert data["@type"] == "WebApplication"
         assert data["url"] == "https://qwixx.dwights.dev/"
