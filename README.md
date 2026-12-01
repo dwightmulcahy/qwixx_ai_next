@@ -37,6 +37,21 @@ python -m qwixx_ai.web --model runs/best.pt
 
 Open http://127.0.0.1:8765. Without `--model`, it plays against heuristic bots. Web server is **local-only by default** and keeps one shared in-memory game (not multi-user authenticated). Don't expose it to the internet.
 
+## Public origin (distributed dashboard)
+
+For deployments using `qwixx_ai.distributed`, set `QWIXX_PUBLIC_ORIGIN` to the externally reachable HTTP(S) origin, for example in Docker Compose:
+
+```yaml
+environment:
+  QWIXX_PUBLIC_ORIGIN: https://games.example.org
+```
+
+The default is `https://qwixx.dwights.dev`. Set your own origin before deploying under another hostname. Use a hostname and optional port only, with no credentials, path prefix, query or fragment. A trailing slash is normalized. Restart the service after changing the environment.
+
+This setting controls the absolute homepage and about-page metadata URLs and the URLs in `/robots.txt` and `/sitemap.xml`. Social metadata should use the same origin. Request Host headers do not override this setting. It does not configure DNS, TLS, reverse proxy routing, authentication or the listening address. Keep existing access controls in place; the local-only web server described above is separate.
+
+After deployment, inspect the HTML metadata and both discovery endpoints to confirm they advertise the same public hostname and scheme.
+
 ## Rules and modeling
 
 The game engine separates white+white (active then each nonactive player) and white+color (active player). Active player can make two marks; nonactive one. If the active player makes no mark, they receive a penalty. Four penalties on any player or two locked colors ends the game. Locks remove a color from future dice opportunities. Score uses triangular mark count, including lock symbol as an extra mark for the player who locked the row. The game is fully visible-information. The active player may pass a phase.
