@@ -32,8 +32,19 @@ def test_homepage_discovery():
             assert ("link", "canonical", "https://qwixx.dwights.dev/") in parser.links
             assert parser.meta["og:url"] == "https://qwixx.dwights.dev/"
             assert parser.meta["og:title"] == parser.meta["twitter:title"]
+            assert parser.meta["twitter:card"] == "summary_large_image"
+            assert parser.meta["og:image"] == parser.meta["twitter:image"] == "https://qwixx.dwights.dev/social-preview.png"
+            with urlopen(base + "/social-preview.png", timeout=5) as response:
+                import struct
+                assert response.headers.get_content_type() == "image/png"
+                image = response.read()
+                assert image[:8] == bytes.fromhex("89504e470d0a1a0a")
+                assert struct.unpack(">II", image[16:24]) == (1200, 630)
             with urlopen(base + "/about", timeout=5) as response:
                 assert response.status == 200
+                about = Parser()
+                about.feed(response.read().decode())
+                assert about.meta["og:image"] == parser.meta["og:image"]
         finally:
             server.shutdown()
             thread.join(timeout=5)
