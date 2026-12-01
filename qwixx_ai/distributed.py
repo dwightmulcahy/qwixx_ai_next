@@ -17,6 +17,7 @@ from .rollout_policy import rollout_policy
 from .tournament import evaluate
 from .web import HTML as GAME_HTML, Session
 from .favicon import FAVICON_SVG
+from .social_preview import SOCIAL_PREVIEW_PNG
 from .player_stats import PlayerStats
 from .learning import potential, shaped_reward, terminal_reward
 
@@ -589,6 +590,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers();self.wfile.write(body)
     def do_GET(self):
         try:
+            if self.path=='/social-preview.png':
+                body=SOCIAL_PREVIEW_PNG
+                self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
             if self.path=='/favicon.svg':return self.reply(FAVICON_SVG,ctype='image/svg+xml')
             if self.path=='/robots.txt':
                 return self.reply('User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /training\nSitemap: https://qwixx.dwights.dev/sitemap.xml\n'.replace(DEFAULT_PUBLIC_ORIGIN,PUBLIC_ORIGIN),ctype='text/plain; charset=utf-8')
@@ -604,7 +608,7 @@ class Handler(BaseHTTPRequestHandler):
 <meta property="og:title" content="Play Qwixx Online Against AI">
 <meta property="og:description" content="Practice dice-game strategy and challenge the champion AI.">
 <meta property="og:url" content="https://qwixx.dwights.dev/about">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://qwixx.dwights.dev/social-preview.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Qwixx AI: colorful dice and scorecard"><meta name="twitter:image" content="https://qwixx.dwights.dev/social-preview.png"><meta name="twitter:image:alt" content="Qwixx AI: colorful dice and scorecard"><meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Play Qwixx Online Against AI">
 <meta name="twitter:description" content="Practice dice-game strategy and challenge the champion AI.">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Qwixx AI","url":"https://qwixx.dwights.dev/","applicationCategory":"GameApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript for gameplay","description":"Independent fan-made dice game with AI opponents and a champion challenge."}</script>
