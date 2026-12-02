@@ -10,6 +10,20 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
+def audit_accessibility(page, label):
+    """Fail CI on WCAG A/AA violations without changing application CSP."""
+    source = Path(__file__).resolve().parents[1] / "node_modules" / "axe-core" / "axe.min.js"
+    page.evaluate(source.read_text(encoding="utf-8"))
+    result = page.evaluate("""async () => await axe.run(document, {
+        runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']}
+    })""")
+    violations = [
+        (item["id"], [node["target"] for node in item["nodes"]])
+        for item in result["violations"]
+    ]
+    assert not violations, f"{label}: {violations}"
+
+
 def dismiss_first_roller(page):
     dialog = page.locator("#first-roller-modal")
     dialog.wait_for(state="visible", timeout=5000)
@@ -63,11 +77,25 @@ def main():
                 browser = playwright.chromium.launch(headless=True)
                 try:
                     verify_public_page(browser)
+                    public = browser.new_page()
+                    try:
+                        public.goto("http://127.0.0.1:18765/about")
+                        audit_accessibility(public, "About")
+                    finally:
+                        public.close()
                     page = browser.new_page()
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.goto("http://127.0.0.1:18765/", wait_until="domcontentloaded")
                     welcome = page.locator("#welcome-modal")
+                    welcome.wait_for(state="visible", timeout=30000)
+                    audit_accessibility(page, "Welcome dialog")
+                    page.get_by_role("button", name="Register / Sign in").click()
+                    email = page.locator("#auth-email")
+                    email.wait_for(state="visible")
+                    page.wait_for_function("document.activeElement === document.getElementById('auth-email')")
+                    audit_accessibility(page, "Registration")
+                    page.reload(wait_until="domcontentloaded")
                     welcome.wait_for(state="visible", timeout=30000)
                     assert page.get_by_role("button", name="Guest Play").is_visible()
                     assert page.get_by_role("button", name="Register / Sign in").is_visible()
@@ -76,6 +104,24 @@ def main():
                     page.wait_for_function("document.querySelector('#boards').innerHTML.length > 100", timeout=30000)
                     assert page.evaluate("sessionStorage.getItem('qwixx-play-mode')") == "guest"
                     dismiss_first_roller(page)
+                    audit_accessibility(page, "Active gameplay")
+                    theme = page.locator("#theme-select")
+                    theme.select_option("light")
+                    assert page.locator("html").get_attribute("data-theme") == "light"
+                    audit_accessibility(page, "Light gameplay")
+                    theme.select_option("dark")
+                    assert page.locator("html").get_attribute("data-theme") == "dark"
+                    page.set_viewport_size({"width": 390, "height": 844})
+                    audit_accessibility(page, "Mobile gameplay")
+                    page.set_viewport_size({"width": 1280, "height": 720})
+                    version = page.locator("#app-version")
+                    version.focus()
+                    page.keyboard.press("Enter")
+                    build = page.locator("#build-info-modal")
+                    assert build.is_visible()
+                    page.keyboard.press("Escape")
+                    assert build.is_hidden()
+                    assert version.evaluate("(el) => el === document.activeElement")
                     dice_tile = page.locator(".dice-status")
                     assert dice_tile.locator(".dice-move-controls").is_visible()
                     assert "Enter: Mark" in dice_tile.inner_text()
@@ -117,6 +163,7 @@ def main():
                     gameplay.click()
                     preferences = page.locator("#gameplay-modal")
                     preferences.wait_for(state="visible", timeout=5000)
+                    audit_accessibility(page, "Gameplay preferences")
                     assert preferences.get_by_text("Quick Mark", exact=True).is_visible()
                     assert preferences.get_by_text("AI pace", exact=True).is_visible()
                     assert preferences.get_by_text("Motion", exact=True).is_visible()
@@ -162,6 +209,7 @@ def main():
                     page.get_by_role("button", name="New game").click()
                     new_game = page.locator("#new-game-modal")
                     new_game.wait_for(state="visible", timeout=5000)
+                    audit_accessibility(page, "New game dialog")
                     assert new_game.get_by_role("button", name="Random first roll").is_visible()
                     assert new_game.get_by_role("button", name="Find optimal first roll").is_visible()
                     new_game.get_by_role("button", name="Find optimal first roll").click()

@@ -198,6 +198,7 @@ jobs:
           cache: pip
       - run: python -m pip install -e '.[dev]' playwright
       - run: python -m playwright install --with-deps chromium
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false axe-core@4.10.3
       - name: Launch app and exercise browser
         run: python scripts/chromium_smoke.py
   dependency-audit:
