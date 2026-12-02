@@ -149,6 +149,10 @@ jobs:
           tags: qwixx-ai:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Verify runtime base supports amd64 and arm64
+        run: |
+          docker buildx imagetools inspect --raw cgr.dev/chainguard/python:latest |
+            jq -e '[.manifests[]?.platform | select(.os == "linux" and (.architecture == "amd64" or .architecture == "arm64")) | .architecture] | unique | length == 2'
       - name: Run and verify container APIs (inference-only)
         run: |
           set -euo pipefail
