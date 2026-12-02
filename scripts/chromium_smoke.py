@@ -108,6 +108,28 @@ def main():
                     theme = page.locator("#theme-select")
                     theme.select_option("light")
                     assert page.locator("html").get_attribute("data-theme") == "light"
+                    # Reproduce the post-merge CI regression deterministically.
+                    # The randomly generated scorecard might not otherwise contain
+                    # a marked green number on an inactive AI card.
+                    page.evaluate("""() => {
+                        window.__greenContrastFixture = {
+                            roller: state.roller,
+                            marks: [...state.boards[1].rows[2]]
+                        };
+                        state.roller = 0;
+                        state.boards[1].rows[2] = [10];
+                        render();
+                    }""")
+                    assert page.locator(
+                        '.mini-card.ai-inactive .mini-row.green .mini-number.marked'
+                    ).count() >= 1
+                    audit_accessibility(page, "Light gameplay: inactive AI green mark")
+                    page.evaluate("""() => {
+                        state.roller = window.__greenContrastFixture.roller;
+                        state.boards[1].rows[2] = window.__greenContrastFixture.marks;
+                        delete window.__greenContrastFixture;
+                        render();
+                    }""")
                     audit_accessibility(page, "Light gameplay")
                     theme.select_option("dark")
                     assert page.locator("html").get_attribute("data-theme") == "dark"
