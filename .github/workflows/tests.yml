@@ -187,6 +187,54 @@ jobs:
           assert session['difficulty']=='intermediate'
           assert 'legal' in session and 'scores' in session
           PY
+      - name: Inventory packaging artifacts in runtime image
+        run: |
+          docker run --rm --entrypoint python qwixx-ai:ci -c "import os; from pathlib import Path; roots=('/usr/local/lib','/usr/lib','/opt/venv','/app'); print('\n'.join(str(p) for root in roots if os.path.isdir(root) for p in Path(root).rglob('*setuptools*') if p.name.endswith(('.whl','.dist-info','.egg-info'))))"
+      - name: Inspect embedded Python distribution metadata
+        run: |
+          docker run --rm -i --entrypoint python qwixx-ai:ci - <<'PY'
+          from pathlib import Path
+          import zipfile
+          for root in (Path('/usr/local/lib'), Path('/opt/venv'), Path('/usr/lib')):
+              for p in root.rglob('*'):
+                  if not p.is_file():
+                      continue
+                  if p.name in ('METADATA', 'PKG-INFO', 'vendor.txt', 'vendored.txt'):
+                      data = p.read_text(errors='replace')
+                      if '70.3.0' in data and 'setuptools' in data.lower():
+                          print(p, [line for line in data.splitlines() if '70.3.0' in line][:5])
+                  elif p.suffix in ('.whl', '.zip', '.egg', '.pyz'):
+                      if zipfile.is_zipfile(p):
+                          with zipfile.ZipFile(p) as archive:
+                              for name in archive.namelist():
+                                  if 'setuptools' in name.lower() and '70.3.0' in name:
+                                      print(p, name)
+          PY
+      - name: Scan built container for vulnerabilities
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: qwixx-ai:ci
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: 'false'
+          exit-code: '1'
+          format: json
+          output: container-vulnerabilities.json
+          timeout: 15m
+          cache: 'false'
+      - name: Report container vulnerability details
+        if: always()
+        run: |
+          if test -f container-vulnerabilities.json; then
+            jq -r '.Results[]? | .Target as $target | .Vulnerabilities[]? | [$target, .PkgName, .InstalledVersion, .VulnerabilityID, .Severity, (.FixedVersion // ""), (.PkgPath // ""), (.PkgIdentifier.PURL // "")] | @tsv' container-vulnerabilities.json
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: container-vulnerability-report
+          path: container-vulnerabilities.json
+          if-no-files-found: ignore
   chromium-smoke:
     name: Chromium browser smoke
     runs-on: ubuntu-latest
