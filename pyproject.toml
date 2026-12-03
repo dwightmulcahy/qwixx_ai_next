@@ -37,7 +37,6 @@ omit = [
   "qwixx_ai/*_benchmark.py",
   "qwixx_ai/*_audit.py",
   "qwixx_ai/*_experiment.py",
-  "qwixx_ai/controlled_strategy.py",
   "qwixx_ai/decision_quality.py",
   "qwixx_ai/decision_quality_heldout.py",
   "qwixx_ai/league.py",

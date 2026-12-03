@@ -11,16 +11,17 @@ from .tournament import play
 
 def paired_compare(challenger, reference, opponents, rounds=1250, seed=932811,
                    confidence=0.95):
-    """Same dice seeds, focal seats and three fixed opponents for both policies."""
-    if len(opponents) != 3:
-        raise ValueError("exactly three opponents required")
+    """Same dice seeds and focal seats against one to three fixed opponents."""
+    if not 1 <= len(opponents) <= 3:
+        raise ValueError("one to three opponents required")
+    seats = len(opponents) + 1
     if rounds < 2 or not 0 < confidence < 1:
         raise ValueError("invalid rounds or confidence")
     blocks, challenger_scores, reference_scores = [], [], []
     challenger_wins, reference_wins = [], []
     for i in range(rounds):
         deltas = []
-        for seat in range(4):
+        for seat in range(seats):
             def trial(policy):
                 agents = list(opponents)
                 agents.insert(seat, policy)
@@ -37,7 +38,7 @@ def paired_compare(challenger, reference, opponents, rounds=1250, seed=932811,
     advantage = mean(blocks)
     margin = NormalDist().inv_cdf((1 + confidence) / 2) * stdev(blocks) / math.sqrt(rounds)
     return {
-        "rounds": rounds, "games_per_policy": rounds * 4, "seed": seed,
+        "rounds": rounds, "games_per_policy": rounds * seats, "seed": seed,
         "confidence": confidence, "challenger_win_share": mean(challenger_wins),
         "reference_win_share": mean(reference_wins),
         "paired_advantage": advantage, "advantage_ci_low": advantage - margin,
