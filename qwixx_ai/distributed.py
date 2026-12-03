@@ -710,9 +710,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/api/admin':
             if not ADMIN_TOKEN or not secrets.compare_digest(self.headers.get('X-Admin-Token','').encode(),ADMIN_TOKEN.encode()):return self.reply({'error':'Unauthorized'},403)
             try:
-                n=int(self.headers.get('Content-Length','0'))
-                if n<1 or n>1000:raise ValueError('Invalid body size')
-                command=json.loads(self.rfile.read(n)).get('command')
+                command=self.read_json_body(max_bytes=1000).get('command')
                 if command=='pause':self.coord.paused.set()
                 elif command=='resume':
                     if not TRAINING_ENABLED:raise ValueError('Training disabled by server configuration')
@@ -728,9 +726,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ('/api/auth/request','/api/auth/verify','/api/auth/logout'):
             try:
                 if self.limited():return self.reply({'error':'Too many requests'},429)
-                n=int(self.headers.get('Content-Length','0'))
-                if n<0 or n>1024:raise ValueError('Invalid body size')
-                data=json.loads(self.rfile.read(n) or b'{}')
+                data=self.read_json_body(max_bytes=1024) if self.path!='/api/auth/logout' else {}
                 if self.path=='/api/auth/request':return self.reply(self.coord.player_stats.request_code(data.get('email'),data.get('name')))
                 if self.path=='/api/auth/logout':
                     self.coord.player_stats.logout(self.auth_token());self.send_response(200);self.send_header('Set-Cookie','qwixx_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+('; Secure' if os.getenv('QWIXX_COOKIE_SECURE','false').lower()=='true' else ''));self.send_header('Content-Length','2');self.end_headers();self.wfile.write(b'{}');return
