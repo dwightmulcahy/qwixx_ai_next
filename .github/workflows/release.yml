@@ -106,6 +106,137 @@ jobs:
           image: dwightmulcahy/qwixx-ai
           output: release-notes.md
 
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          driver-opts: network=host
+
+      - name: Resolve build metadata
+        id: buildmeta
+        run: echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Start local release staging registry
+        run: |
+          docker run -d --name release-registry --network host registry:2
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:5000/v2/; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+
+      - name: Build exact multi-platform release candidate
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        id: candidate
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: localhost:5000/qwixx-ai:candidate
+          provenance: mode=max
+          sbom: true
+          labels: |
+            org.opencontainers.image.title=Qwixx AI
+            org.opencontainers.image.version=${{ steps.version.outputs.major }}.${{ steps.version.outputs.minor }}.${{ steps.version.outputs.patch }}
+            org.opencontainers.image.revision=${{ steps.verify.outputs.sha }}
+            org.opencontainers.image.created=${{ steps.buildmeta.outputs.built_at }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          build-args: |
+            QWIXX_GIT_VERSION=${{ steps.version.outputs.tag }}
+            QWIXX_GIT_SHA=${{ steps.verify.outputs.sha }}
+            QWIXX_BUILD_DATE=${{ steps.buildmeta.outputs.built_at }}
+
+      - name: Load exact architecture images for testing
+        env:
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            docker pull --platform "linux/$arch" "localhost:5000/qwixx-ai@$DIGEST"
+            docker tag "localhost:5000/qwixx-ai@$DIGEST" "qwixx-ai:release-$arch"
+            test "$(docker image inspect --format '{{.Architecture}}' "qwixx-ai:release-$arch")" = "$arch"
+            docker run --rm --platform "linux/$arch" --entrypoint python "qwixx-ai:release-$arch" -c 'import os, sqlite3, ssl, torch; assert os.getuid()==10001; assert torch.tensor([1,2]).sum().item()==3; assert sqlite3.connect(":memory:").execute("select 1").fetchone()==(1,); ssl.create_default_context()'
+          done
+
+      - name: Scan exact AMD64 release image
+        env:
+          TRIVY_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-db:2
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: qwixx-ai:release-amd64
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: 'false'
+          exit-code: '1'
+          format: json
+          output: release-amd64-vulnerabilities.json
+          timeout: 15m
+          cache: 'false'
+
+      - name: Scan exact ARM64 release image
+        env:
+          TRIVY_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-db:2
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        with:
+          image-ref: qwixx-ai:release-arm64
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: 'false'
+          exit-code: '1'
+          format: json
+          output: release-arm64-vulnerabilities.json
+          timeout: 15m
+          cache: 'false'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: release-vulnerability-reports
+          path: release-*-vulnerabilities.json
+
+      - name: Smoke test both exact release images
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f qwixx-release >/dev/null 2>&1 || true' EXIT
+          for arch in amd64 arm64; do
+            docker run -d --platform "linux/$arch" --name qwixx-release -p 127.0.0.1:8765:8765 -e QWIXX_INFERENCE_ONLY=true -e QWIXX_CENTRAL_WORKERS=0 "qwixx-ai:release-$arch"
+            healthy=false
+            for attempt in $(seq 1 60); do
+              if curl -fsS --max-time 5 http://127.0.0.1:8765/health | jq -e '.healthy == true'; then healthy=true; break; fi
+              sleep 3
+            done
+            docker logs qwixx-release
+            test "$healthy" = true
+            docker rm -f qwixx-release
+          done
+
+      - name: Install registry copy utility
+        run: sudo apt-get update && sudo apt-get install -y skopeo
+
+      - name: Publish scanned manifest and attestations without rebuilding
+        env:
+          USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+          VERSION: ${{ steps.version.outputs.tag }}
+          MAJOR: ${{ steps.version.outputs.major }}
+          MINOR: ${{ steps.version.outputs.minor }}
+          PUBLISH_MAJOR: ${{ steps.latest.outputs.publish_major }}
+          PUBLISH_MINOR: ${{ steps.latest.outputs.publish_minor }}
+          PUBLISH_LATEST: ${{ steps.latest.outputs.publish_latest }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TOKEN" | skopeo login --username "$USERNAME" --password-stdin docker.io
+          tags=("${VERSION#v}")
+          if [[ "$PUBLISH_MAJOR" == true ]]; then tags+=("$MAJOR"); fi
+          if [[ "$PUBLISH_MINOR" == true ]]; then tags+=("$MAJOR.$MINOR"); fi
+          if [[ "$PUBLISH_LATEST" == true ]]; then tags+=(latest); fi
+          for tag in "${tags[@]}"; do
+            skopeo copy --all --preserve-digests --src-tls-verify=false "docker://localhost:5000/qwixx-ai@$DIGEST" "docker://docker.io/$USERNAME/qwixx-ai:$tag"
+          done
+
       - name: Create or update GitHub Release with grouped changelog
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,65 +248,4 @@ jobs:
           else
             gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file release-notes.md
           fi
-
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-
-      - name: Resolve build metadata
-        id: buildmeta
-        run: echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-
-      - name: Build and load amd64 smoke-test image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: qwixx-ai:release-check
-          build-args: |
-            QWIXX_GIT_VERSION=${{ steps.version.outputs.tag }}
-            QWIXX_GIT_SHA=${{ steps.verify.outputs.sha }}
-            QWIXX_BUILD_DATE=${{ steps.buildmeta.outputs.built_at }}
-
-      - name: Container smoke test
-        run: |
-          set -euo pipefail
-          docker run -d --name qwixx-release -p 127.0.0.1:8765:8765 qwixx-ai:release-check
-          trap 'docker logs qwixx-release || true; docker rm -f qwixx-release || true' EXIT
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent --max-time 5 http://127.0.0.1:8765/health; then exit 0; fi
-            sleep 3
-          done
-          exit 1
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Publish versioned Docker Hub image
-        uses: dwightmulcahy/repo-template/.github/actions/docker-publish@f508f4b91a429dcbe7cfa6cdb6205f8d90f28042
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/qwixx-ai:${{ steps.version.outputs.major }}.${{ steps.version.outputs.minor }}.${{ steps.version.outputs.patch }}
-            ${{ steps.latest.outputs.publish_major == 'true' && format('{0}/qwixx-ai:{1}', secrets.DOCKERHUB_USERNAME, steps.version.outputs.major) || '' }}
-            ${{ steps.latest.outputs.publish_minor == 'true' && format('{0}/qwixx-ai:{1}.{2}', secrets.DOCKERHUB_USERNAME, steps.version.outputs.major, steps.version.outputs.minor) || '' }}
-            ${{ steps.latest.outputs.publish_latest == 'true' && format('{0}/qwixx-ai:latest', secrets.DOCKERHUB_USERNAME) || '' }}
-          # OCI labels: let tools such as Updock and Watchtower show the version
-          labels: |
-            org.opencontainers.image.title=Qwixx AI
-            org.opencontainers.image.version=${{ steps.version.outputs.major }}.${{ steps.version.outputs.minor }}.${{ steps.version.outputs.patch }}
-            org.opencontainers.image.revision=${{ steps.verify.outputs.sha }}
-            org.opencontainers.image.created=${{ steps.buildmeta.outputs.built_at }}
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          build-args: |
-            QWIXX_GIT_VERSION=${{ steps.version.outputs.tag }}
-            QWIXX_GIT_SHA=${{ steps.verify.outputs.sha }}
-            QWIXX_BUILD_DATE=${{ steps.buildmeta.outputs.built_at }}
-          provenance: mode=max
-          sbom: true
 
