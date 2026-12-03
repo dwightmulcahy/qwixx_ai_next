@@ -1,7 +1,7 @@
 # Use the same glibc-based Wolfi Python distribution for build and runtime.
 # The minimal runtime excludes Debian's vulnerable util-linux, systemd, ncurses,
 # and apt tooling instead of suppressing their Trivy findings.
-FROM cgr.dev/chainguard/python:latest-dev AS builder
+FROM cgr.dev/chainguard/python:latest-dev@sha256:c9e227728a89287915761e95a34202b24a1d0f025fba002b28541ce8d0c8ef25 AS builder
 USER root
 WORKDIR /build
 COPY pyproject.toml README.md ./
@@ -15,7 +15,7 @@ RUN /opt/venv/bin/python -m pip install --no-cache-dir --no-deps . && \
     /opt/venv/bin/python -m pip check && \
     /opt/venv/bin/python -m pip uninstall -y pip setuptools wheel
 
-FROM cgr.dev/chainguard/python:latest AS runtime
+FROM cgr.dev/chainguard/python:latest@sha256:5ead6b6baafa42750708f927b9caf2d724b8cefe436c95eec76de4deb678c429 AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app \
     OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 PATH=/opt/venv/bin:$PATH
 ARG QWIXX_GIT_VERSION=dev
