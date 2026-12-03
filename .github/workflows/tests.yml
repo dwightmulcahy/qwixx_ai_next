@@ -136,8 +136,16 @@ jobs:
           PY
           done
   docker:
-    name: Docker API integration
-    runs-on: ubuntu-latest
+    name: Docker API integration (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -147,8 +155,9 @@ jobs:
           push: false
           load: true
           tags: qwixx-ai:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          platforms: linux/${{ matrix.arch }}
+          cache-from: type=gha,scope=container-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=container-${{ matrix.arch }}
       - name: Verify runtime base supports amd64 and arm64
         run: |
           docker buildx imagetools inspect --raw cgr.dev/chainguard/python:latest |
@@ -236,7 +245,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: container-vulnerability-report
+          name: container-vulnerability-report-${{ matrix.arch }}
           path: container-vulnerabilities.json
           if-no-files-found: ignore
   chromium-smoke:
