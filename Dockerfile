@@ -8,6 +8,7 @@ COPY pyproject.toml README.md ./
 RUN python -m venv /opt/venv && \
     /opt/venv/bin/python -m pip install --no-cache-dir --upgrade 'pip>=26.2' 'setuptools>=84.2.1' && \
     python -c "import tomllib; print('\\n'.join(tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']))" > /tmp/deps.txt && \
+    /opt/venv/bin/python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 'torch>=2.14.1' && \
     /opt/venv/bin/python -m pip install --no-cache-dir -r /tmp/deps.txt
 COPY qwixx_ai/ ./qwixx_ai/
 RUN /opt/venv/bin/python -m pip install --no-cache-dir --no-deps . && \
@@ -29,7 +30,7 @@ COPY --from=builder /opt/venv /opt/venv
 COPY --chown=10001:10001 qwixx_ai/ ./qwixx_ai/
 # No shell/pip/package manager in the runtime image. Validate native modules,
 # SQLite, TLS and CPU tensor operations in the *actual* final image.
-RUN ["python", "-c", "import os, importlib.util, sqlite3, ssl, torch, numpy; assert torch.tensor([1,2]).sum().item()==3; assert sqlite3.connect(':memory:').execute('select 1').fetchone()==(1,); ssl.create_default_context(); assert importlib.util.find_spec('pip') is None; os.makedirs('/app/runs', exist_ok=True); os.chown('/app/runs', 10001, 10001)"]
+RUN ["python", "-c", "import os, importlib.util, sqlite3, ssl, torch, numpy; assert torch.version.cuda is None; assert torch.tensor([1,2]).sum().item()==3; assert sqlite3.connect(':memory:').execute('select 1').fetchone()==(1,); ssl.create_default_context(); assert importlib.util.find_spec('pip') is None; os.makedirs('/app/runs', exist_ok=True); os.chown('/app/runs', 10001, 10001)"]
 USER 10001:10001
 EXPOSE 8765
 HEALTHCHECK --interval=30s --timeout=8s --start-period=30s --retries=3 \
