@@ -10,6 +10,17 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
+def wait_for_condition(page, expression, *, arg=None, timeout=30000):
+    """Poll through Playwright evaluation without CSP-blocked wait_for_function eval."""
+    deadline = time.monotonic() + timeout / 1000
+    while True:
+        if page.evaluate(expression, arg):
+            return
+        if time.monotonic() >= deadline:
+            raise AssertionError(f"Browser condition timed out: {expression}")
+        page.wait_for_timeout(100)
+
+
 def audit_accessibility(page, label):
     """Fail CI on WCAG A/AA violations without changing application CSP."""
     source = Path(__file__).resolve().parents[1] / "node_modules" / "axe-core" / "axe.min.js"
@@ -93,7 +104,7 @@ def main():
                     page.get_by_role("button", name="Register / Sign in").click()
                     email = page.locator("#auth-email")
                     email.wait_for(state="visible")
-                    page.wait_for_function("document.activeElement === document.getElementById('auth-email')")
+                    wait_for_condition(page, "document.activeElement === document.getElementById('auth-email')")
                     audit_accessibility(page, "Registration")
                     page.reload(wait_until="domcontentloaded")
                     welcome.wait_for(state="visible", timeout=30000)
@@ -101,7 +112,7 @@ def main():
                     assert page.get_by_role("button", name="Register / Sign in").is_visible()
                     page.get_by_role("button", name="Guest Play").click()
                     page.locator("#boards").wait_for(timeout=30000)
-                    page.wait_for_function("document.querySelector('#boards').innerHTML.length > 100", timeout=30000)
+                    wait_for_condition(page, "document.querySelector('#boards').innerHTML.length > 100", timeout=30000)
                     assert page.evaluate("sessionStorage.getItem('qwixx-play-mode')") == "guest"
                     dismiss_first_roller(page)
                     audit_accessibility(page, "Active gameplay")
@@ -239,7 +250,7 @@ def main():
                     finding_roll.wait_for(state="visible", timeout=5000)
                     assert finding_roll.get_by_text("Finding optimal first roll…", exact=True).is_visible()
                     assert "leftmost three numbers" in finding_roll.inner_text()
-                    page.wait_for_function(
+                    wait_for_condition(page, 
                         "(old) => state && state.session_id && state.session_id !== old",
                         arg=old_session,
                         timeout=10000,
@@ -269,7 +280,7 @@ def main():
                     assert new_game.is_hidden()
                     finding_roll.wait_for(state="visible", timeout=5000)
                     assert finding_roll.get_by_text("Finding optimal first roll…", exact=True).is_visible()
-                    page.wait_for_function(
+                    wait_for_condition(page, 
                         "(old) => state && state.session_id && state.session_id !== old",
                         arg=preferred_old_session,
                         timeout=10000,
@@ -300,14 +311,14 @@ def main():
                     ))
                     page.route("**/move", overload_then_accept)
                     page.evaluate("confirmPhase()")
-                    page.wait_for_function("() => !moving && !optimisticAction && !thinkingVisible")
+                    wait_for_condition(page, "() => !moving && !optimisticAction && !thinkingVisible")
                     assert len(attempts) == 1
                     assert page.evaluate("state.session_id") == snapshot["session_id"]
                     assert page.evaluate("pending") == [0, 2, False]
                     assert page.locator(".number-cell.optimistic-mark").count() == 0
                     assert "retry your action" in page.locator("#game-error").inner_text()
                     page.evaluate("confirmPhase()")
-                    page.wait_for_function("() => !moving && pending === null")
+                    wait_for_condition(page, "() => !moving && pending === null")
                     assert len(attempts) == 2
                     assert attempts[0] == attempts[1]
                     page.unroute("**/move")
@@ -346,12 +357,12 @@ def main():
                     page.evaluate(
                         "() => { const queued=[...window.__smokeRafQueue]; window.__smokeRafQueue=[]; queued.forEach(cb=>cb(performance.now())); }"
                     )
-                    page.wait_for_function("document.querySelector('.ai-thinking') !== null", timeout=3000)
+                    wait_for_condition(page, "document.querySelector('.ai-thinking') !== null", timeout=3000)
                     assert page.locator(".number-cell.optimistic-mark").is_visible()
 
                     # Reload clears the intentionally stalled test move.
                     page.reload(wait_until="domcontentloaded")
-                    page.wait_for_function("document.querySelector('#boards').innerHTML.length > 100", timeout=30000)
+                    wait_for_condition(page, "document.querySelector('#boards').innerHTML.length > 100", timeout=30000)
                     assert page.locator("#welcome-modal").is_hidden()
                     dismiss_first_roller(page)
 
@@ -399,7 +410,7 @@ def main():
 
                     # Reload restores authoritative game state after the client-only transition test.
                     page.reload(wait_until="domcontentloaded")
-                    page.wait_for_function("document.querySelector('#boards').innerHTML.length > 100", timeout=30000)
+                    wait_for_condition(page, "document.querySelector('#boards').innerHTML.length > 100", timeout=30000)
                     assert page.locator("#welcome-modal").is_hidden()
                     dismiss_first_roller(page)
 
@@ -614,7 +625,7 @@ def main():
                     assert "7 wins" in streak_card.locator(".leaderboard-row").first.inner_text()
 
                     page.reload(wait_until="domcontentloaded")
-                    page.wait_for_function("document.querySelector('#boards').innerHTML.length > 100", timeout=30000)
+                    wait_for_condition(page, "document.querySelector('#boards').innerHTML.length > 100", timeout=30000)
                     assert page.locator("#welcome-modal").is_hidden()
                     dismiss_first_roller(page)
                     assert page.locator("body").inner_text().strip()
