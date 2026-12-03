@@ -17,7 +17,7 @@ def test_paired_comparison_repeatable():
 
 
 def test_paired_comparison_rejects_bad_lineup():
-    with pytest.raises(ValueError, match="exactly three"):
+    with pytest.raises(ValueError, match="one to three opponents required"):
         paired_compare(heuristic_v2, heuristic_v2, [], rounds=2)
 
 
