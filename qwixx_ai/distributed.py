@@ -790,9 +790,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.limited(training=True):return self.reply({'error':'Rate limit exceeded'},429)
         if not self.authorized_worker():return self.reply({'error':'Unauthorized worker'},403)
         try:
-            n=int(self.headers.get('Content-Length','0'))
-            if n<1 or n>MAX_BODY:raise ValueError('Invalid body size')
-            data=json.loads(self.rfile.read(n));result=self.coord.accept(data);self.reply(result)
+            data=self.read_json_body(max_bytes=MAX_BODY);result=self.coord.accept(data);self.reply(result)
         except (ValueError,json.JSONDecodeError) as e:self.reply({'error':str(e)},400)
     def log_message(self,fmt,*args):
         if os.getenv('QWIXX_HTTP_LOG'):super().log_message(fmt,*args)
