@@ -729,10 +729,10 @@ class Handler(BaseHTTPRequestHandler):
                 data=self.read_json_body(max_bytes=1024) if self.path!='/api/auth/logout' else {}
                 if self.path=='/api/auth/request':return self.reply(self.coord.player_stats.request_code(data.get('email'),data.get('name')))
                 if self.path=='/api/auth/logout':
-                    self.coord.player_stats.logout(self.auth_token());self.send_response(200);self.send_header('Set-Cookie','qwixx_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+('; Secure' if os.getenv('QWIXX_COOKIE_SECURE','false').lower()=='true' else ''));self.send_header('Content-Length','2');self.end_headers();self.wfile.write(b'{}');return
+                    self.coord.player_stats.logout(self.auth_token());self.send_response(200);self.send_header('Set-Cookie','qwixx_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+('; Secure' if os.getenv('QWIXX_COOKIE_SECURE','false').lower()=='true' else ''));self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.send_header('Content-Length','2');self.end_headers();self.wfile.write(b'{}');return
                 result=self.coord.player_stats.verify_code(data.get('email'),data.get('code'));cookie='qwixx_auth='+result['token']+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000'
                 if os.getenv('QWIXX_COOKIE_SECURE','false').lower()=='true':cookie+='; Secure'
-                body=json.dumps({'player':result['player']}).encode();self.send_response(200);self.send_header('Set-Cookie',cookie);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
+                body=json.dumps({'player':result['player']}).encode();self.send_response(200);self.send_header('Set-Cookie',cookie);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
             except (ValueError,TypeError,RuntimeError) as e:return self.reply({'error':str(e)},400 if isinstance(e,ValueError) else 503)
             except (smtplib.SMTPException,OSError):
                 logging.exception('Email verification SMTP delivery failed')

@@ -1,0 +1,24 @@
+import io
+from unittest.mock import Mock
+
+import pytest
+from qwixx_ai import distributed
+
+
+@pytest.mark.parametrize('path', ['/api/auth/verify', '/api/auth/logout'])
+def test_auth_response_no_store(monkeypatch, path):
+    handler = distributed.Handler.__new__(distributed.Handler)
+    handler.path = path
+    handler.coord = Mock()
+    handler.coord.player_stats.verify_code.return_value = {'token': 'test', 'player': {}}
+    handler.limited = lambda: False
+    handler.read_json_body = lambda **kwargs: {}
+    handler.auth_token = lambda: 'test'
+    handler.send_response = Mock()
+    handler.send_header = Mock()
+    handler.end_headers = Mock()
+    handler.wfile = io.BytesIO()
+    handler.do_POST()
+    handler.send_response.assert_called_once_with(200)
+    handler.send_header.assert_any_call('Cache-Control', 'no-store')
+    handler.send_header.assert_any_call('Content-Type', 'application/json')
