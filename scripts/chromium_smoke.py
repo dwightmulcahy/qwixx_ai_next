@@ -67,7 +67,7 @@ def verify_public_page(browser):
 
 def main():
     with tempfile.TemporaryDirectory(prefix="qwixx-smoke-") as directory:
-        env = dict(os.environ, QWIXX_DATA=str(Path(directory) / "runs"), QWIXX_CENTRAL_WORKERS="0")
+        env = dict(os.environ, QWIXX_DATA=str(Path(directory) / "runs"), QWIXX_CENTRAL_WORKERS="0", QWIXX_PUBLIC_ORIGIN="http://127.0.0.1:18765")
         process = subprocess.Popen(
             [sys.executable, "-m", "qwixx_ai.distributed", "--host", "127.0.0.1", "--port", "18765"],
             env=env,
