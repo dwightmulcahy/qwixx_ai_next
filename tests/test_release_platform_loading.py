@@ -106,7 +106,7 @@ def test_missing_duplicate_or_invalid_platform_digests_fail_closed(tmp_path, ent
     completed, commands = _execute(tmp_path, entries)
     assert completed.returncode != 0
     assert "Expected one valid linux/" in completed.stderr
-    assert not any(command[0] == "run" and "release-arm64" in command for command in commands)
+    assert not any(command[0] == "run" and "qwixx-ai:release-arm64" in command for command in commands)
 
 
 def test_local_architecture_mismatch_aborts_before_arm_smoke_test(tmp_path):
