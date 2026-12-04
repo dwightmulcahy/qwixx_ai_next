@@ -9,6 +9,7 @@ def handler(monkeypatch):
     monkeypatch.setattr(Handler, "inference_slots", BoundedSemaphore(1))
     request = object.__new__(Handler)
     request.path = "/reset"
+    request.headers = {}
     request.game_limited = Mock(return_value=False)
     request.reply = Mock()
     request.read_json_body = Mock(return_value={"guest": False})
