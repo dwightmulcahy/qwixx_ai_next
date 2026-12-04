@@ -1,5 +1,6 @@
 """Regression tests for bounded HTTP JSON request parsing."""
 import io
+from email.message import Message
 
 import pytest
 
@@ -9,7 +10,9 @@ from qwixx_ai.distributed import Handler
 def parse_body(payload, length=None, limit=64):
     handler = object.__new__(Handler)
     handler.rfile = io.BytesIO(payload)
-    handler.headers = {} if length is None else {"Content-Length": str(length)}
+    handler.headers = Message()
+    if length is not None:
+        handler.headers["Content-Length"] = str(length)
     return handler.read_json_body(max_bytes=limit)
 
 
