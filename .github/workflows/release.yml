@@ -150,9 +150,18 @@ jobs:
           DIGEST: ${{ steps.candidate.outputs.digest }}
         run: |
           set -euo pipefail
+          image="localhost:5000/qwixx-ai"
+          # The index digest identifies the multiarch manifest, not one architecture.
+          # Resolve each unique platform manifest before assigning local scan tags.
+          manifest="$(docker buildx imagetools inspect --raw "$image@$DIGEST")"
           for arch in amd64 arm64; do
-            docker pull --platform "linux/$arch" "localhost:5000/qwixx-ai@$DIGEST"
-            docker tag "localhost:5000/qwixx-ai@$DIGEST" "qwixx-ai:release-$arch"
+            platform_digest="$(jq -er --arg arch "$arch" '
+              [.manifests[]? | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest] |
+              if length == 1 and (.[0] | test("^sha256:[0-9a-f]{64}$")) then .[0]
+              else error("Expected one valid linux/\($arch) image manifest") end
+            ' <<<"$manifest")"
+            docker pull --platform "linux/$arch" "$image@$platform_digest"
+            docker tag "$image@$platform_digest" "qwixx-ai:release-$arch"
             test "$(docker image inspect --format '{{.Architecture}}' "qwixx-ai:release-$arch")" = "$arch"
             docker run --rm --platform "linux/$arch" --entrypoint python "qwixx-ai:release-$arch" -c 'import os, sqlite3, ssl, torch; assert os.getuid()==10001; assert torch.tensor([1,2]).sum().item()==3; assert sqlite3.connect(":memory:").execute("select 1").fetchone()==(1,); ssl.create_default_context()'
           done
@@ -177,7 +186,6 @@ jobs:
         env:
           TRIVY_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-db:2
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
-        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         with:
           image-ref: qwixx-ai:release-arm64
           scanners: vuln
