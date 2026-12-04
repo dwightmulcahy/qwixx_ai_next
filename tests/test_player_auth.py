@@ -1,5 +1,6 @@
 """Email verification and session regression tests."""
 import re
+import ssl
 from unittest.mock import patch
 
 import pytest
@@ -22,7 +23,9 @@ class FakeSMTP:
     def __exit__(self, *args):
         pass
 
-    def starttls(self):
+    def starttls(self, *, context):
+        assert context.verify_mode == ssl.CERT_REQUIRED
+        assert context.check_hostname
         type(self).starttls_calls += 1
 
     def login(self, user, password):
@@ -124,3 +127,20 @@ def test_legacy_smtp_settings_do_not_override_shared_settings(tmp_path, monkeypa
     assert FakeSMTP.logins == [("sender@example.com", "test-app-password")]
     assert FakeSMTP.messages[-1]["From"] == "sender@example.com"
     store.db.close()
+
+
+def test_smtp_certificate_failure_prevents_credentials_and_code(tmp_path, monkeypatch):
+    _configure_shared_smtp(monkeypatch)
+    _reset_fake_smtp()
+    store = PlayerStats(tmp_path / "tls.sqlite3")
+    try:
+        with patch("qwixx_ai.player_stats.smtplib.SMTP", FakeSMTP), patch.object(
+            FakeSMTP, "starttls", side_effect=ssl.SSLCertVerificationError("untrusted certificate")
+        ):
+            with pytest.raises(ssl.SSLCertVerificationError):
+                store.request_code("player@example.com")
+        assert not FakeSMTP.logins
+        assert not FakeSMTP.messages
+        assert store.db.execute("SELECT COUNT(*) FROM auth_codes").fetchone()[0] == 0
+    finally:
+        store.db.close()
