@@ -508,35 +508,33 @@ class Handler(BaseHTTPRequestHandler):
     guest_session_tokens={};guest_token_lock=threading.Lock()
     game_limit_per_minute=60
     inference_slots=threading.BoundedSemaphore(max(1,min(16,int(os.getenv('QWIXX_MAX_CONCURRENT_GAMES','2')))))
+    rate_bucket_capacity = 2048
+
     def limited(self, training=False):
-        now=time.monotonic();ip=self.client_address[0]
-        # Training jobs generate two requests per game. Keep their quota
-        # separate from authentication and other interactive API requests.
-        key=(ip, 'training' if training else 'general')
-        limit=600 if training else 120
-        with self.rate_lock:
-            bucket=[t for t in self.rate_buckets.get(key,[]) if now-t<60]
-            limited=len(bucket)>=limit
-            if not limited:bucket.append(now)
-            self.rate_buckets[key]=bucket
-        return limited
+        # Preserve independent training and interactive quotas.
+        return self._rate_limited('training' if training else 'general', 600 if training else 120)
+
     def game_limited(self):
         """Bound game request bursts independently of authentication and training."""
-        now=time.monotonic()
-        key=(self.client_address[0], 'game')
+        return self._rate_limited('game', self.game_limit_per_minute)
+
+    def _rate_limited(self, category, limit):
+        now = time.monotonic()
+        key = (self.client_address[0], category)
         with self.rate_lock:
-            # Prune stale keys to prevent unbounded growth from old clients.
-            if len(self.rate_buckets)>2048:
+            if key not in self.rate_buckets and len(self.rate_buckets) >= self.rate_bucket_capacity:
                 for stale_key, timestamps in list(self.rate_buckets.items()):
-                    if not any(now-t<60 for t in timestamps):
-                        self.rate_buckets.pop(stale_key,None)
-            bucket=[t for t in self.rate_buckets.get(key,[]) if now-t<60]
-            if len(bucket)>=self.game_limit_per_minute:
-                self.rate_buckets[key]=bucket
-                return True
-            bucket.append(now)
-            self.rate_buckets[key]=bucket
-            return False
+                    if not any(now-t < 60 for t in timestamps):
+                        self.rate_buckets.pop(stale_key, None)
+                # Never evict active quotas to make room for new clients.
+                if len(self.rate_buckets) >= self.rate_bucket_capacity:
+                    return True
+            bucket = [t for t in self.rate_buckets.get(key, []) if now-t < 60]
+            limited = len(bucket) >= limit
+            if not limited:
+                bucket.append(now)
+            self.rate_buckets[key] = bucket
+            return limited
 
     def end_headers(self):
         self.send_header('X-Frame-Options','DENY')
