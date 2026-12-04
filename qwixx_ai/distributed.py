@@ -720,7 +720,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Sec-Fetch-Site') in ('cross-site', 'same-site'):
             return False
         origin = self.headers.get('Origin')
-        return origin is None or origin == PUBLIC_ORIGIN
+        if origin is None or origin == PUBLIC_ORIGIN:
+            return True
+        # Browser-controlled fetch metadata and exact Host preserve direct LAN access.
+        host = self.headers.get('Host')
+        return bool(host and self.headers.get('Sec-Fetch-Site') == 'same-origin'
+                    and origin == 'http://' + host)
 
     def do_POST(self):
         if self.path in ('/api/auth/request','/api/auth/verify','/api/auth/logout','/reset','/move','/undo-step1') and not self.browser_post_allowed():
