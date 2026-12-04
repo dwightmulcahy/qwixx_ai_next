@@ -5,6 +5,7 @@ import hmac
 import os
 import secrets
 import smtplib
+import ssl
 from email.message import EmailMessage
 import sqlite3
 import threading
@@ -78,7 +79,7 @@ class PlayerStats:
             message["From"]=user;message["To"]=email;message["Subject"]="Qwixx AI verification code"
             message.set_content(f"Your Qwixx AI sign-in code is {code}. It expires in 10 minutes. If you did not request this, ignore this message.")
             with smtplib.SMTP(host,port,timeout=15) as smtp:
-                smtp.starttls()
+                smtp.starttls(context=ssl.create_default_context())
                 smtp.login(user,password)
                 smtp.send_message(message)
             self.db.execute("INSERT OR REPLACE INTO auth_codes VALUES (?,?,?,?,?,?)",(email,digest,now+600,0,now,name))
