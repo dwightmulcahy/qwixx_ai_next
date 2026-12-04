@@ -41,8 +41,14 @@ class PlayerStats:
                 continue
             self.db.execute("UPDATE results SET place=? WHERE session_id=?",(place,session_id))
         self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_players_email ON players(email) WHERE email IS NOT NULL")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_auth_codes_expires ON auth_codes(expires)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires)")
+        self._prune_expired_auth(time.time())
         self.db.commit()
 
+    def _prune_expired_auth(self, now):
+        self.db.execute("DELETE FROM auth_codes WHERE expires<=?", (now,))
+        self.db.execute("DELETE FROM auth_sessions WHERE expires<=?", (now,))
 
     @staticmethod
     def normalize_email(email):
@@ -70,6 +76,8 @@ class PlayerStats:
             raise RuntimeError("Email verification is not configured on the server")
         now=time.time()
         with self.lock:
+            self._prune_expired_auth(now)
+            self.db.commit()
             previous=self.db.execute("SELECT sent FROM auth_codes WHERE email=?",(email,)).fetchone()
             if previous and now-previous[0]<60:
                 raise ValueError("Please wait 60 seconds before requesting another code")
@@ -93,7 +101,7 @@ class PlayerStats:
         now=time.time()
         with self.lock:
             row=self.db.execute("SELECT digest,expires,attempts,name FROM auth_codes WHERE email=?",(email,)).fetchone()
-            if not row or now>row[1] or row[2]>=5:
+            if not row or now>=row[1] or row[2]>=5:
                 raise ValueError("Code expired or too many attempts; request another")
             digest=hashlib.sha256((email+":"+code).encode()).hexdigest()
             if not hmac.compare_digest(digest,row[0]):
@@ -108,6 +116,7 @@ class PlayerStats:
                 pid=uuid.uuid4().hex
                 self.db.execute("INSERT INTO players (id,name,created,email) VALUES (?,?,?,?)",(pid,name,now,email))
                 player=(pid,name)
+            self._prune_expired_auth(now)
             self.db.execute("DELETE FROM auth_codes WHERE email=?",(email,))
             token=secrets.token_urlsafe(32)
             self.db.execute("INSERT INTO auth_sessions VALUES (?,?,?)",(hashlib.sha256(token.encode()).hexdigest(),player[0],now+30*86400))
