@@ -9,6 +9,7 @@ from qwixx_ai import distributed
 def test_auth_response_no_store(monkeypatch, path):
     handler = distributed.Handler.__new__(distributed.Handler)
     handler.path = path
+    handler.headers = {}
     handler.coord = Mock()
     handler.coord.player_stats.verify_code.return_value = {'token': 'test', 'player': {}}
     handler.limited = lambda: False
