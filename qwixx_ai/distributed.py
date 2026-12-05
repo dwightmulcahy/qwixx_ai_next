@@ -138,14 +138,16 @@ class Coordinator:
         self.stop=threading.Event();self.paused=threading.Event()
         if not TRAINING_ENABLED:self.paused.set()
         self.log=ROOT/'metrics.jsonl'
-    def ticket(self):
+    def ticket(self, peer=None):
         with self.lock:
             now=time.time()
-            for key,(_,issued) in list(self.pending.items()):
-                if now-issued>900:self.pending.pop(key,None)
+            for key,item in list(self.pending.items()):
+                if now-item[1]>900:self.pending.pop(key,None)
             if len(self.pending)>=MAX_PENDING:raise ValueError('Too many outstanding tickets')
+            if peer is not None and sum(len(item)>2 and item[2]==peer for item in self.pending.values())>=100:
+                raise ValueError('Too many outstanding tickets for peer')
             token=secrets.token_urlsafe(24);seed=self.rng.randrange(2**31)
-            self.pending[token]=(seed,time.time())
+            self.pending[token]=(seed,now,peer)
             return {'ticket':token,'seed':seed,'max_moves':1000,'policy_version':self.version}
     def accept(self,data):
         token=data.get('ticket');moves=data.get('moves')
@@ -679,7 +681,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not BROWSER_TRAINING_ENABLED:return self.reply({'error':'Browser training disabled'},403)
                 if self.limited(training=True):return self.reply({'error':'Rate limit exceeded'},429)
                 if not self.authorized_worker():return self.reply({'error':'Unauthorized worker'},403)
-                try:job=self.coord.ticket()
+                try:job=self.coord.ticket(self.client_address[0])
                 except ValueError:return self.reply({'error':'Training ticket capacity exhausted; retry shortly'},503)
                 job['rolls']=rolls_for(job['seed']);return self.reply(job)
             self.send_error(404)
