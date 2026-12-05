@@ -689,18 +689,28 @@ class Handler(BaseHTTPRequestHandler):
             self.reply({'error':'Internal server error'},500)
     def read_json_body(self, max_bytes=4096):
         """Read a bounded JSON object without trusting unbounded Content-Length."""
+        if self.headers.get('Transfer-Encoding') is not None:
+            raise ValueError('Transfer-Encoding unsupported')
+        lengths = self.headers.get_all('Content-Length', [])
+        if len(lengths) > 1:
+            raise ValueError('Duplicate Content-Length')
         raw_length = self.headers.get('Content-Length')
         if raw_length is None:
             raise ValueError('Content-Length required')
         try:
+            if not raw_length.isascii() or not raw_length.isdecimal():
+                raise ValueError('Invalid Content-Length')
             size = int(raw_length)
         except (ValueError, TypeError):
             raise ValueError('Invalid Content-Length') from None
         if size < 1 or size > max_bytes:
             raise ValueError('Invalid body size')
         try:
-            value = json.loads(self.rfile.read(size))
-        except (ValueError, UnicodeDecodeError):
+            body = self.rfile.read(size)
+            if len(body) != size:
+                raise ValueError('Incomplete body')
+            value = json.loads(body)
+        except (ValueError, UnicodeDecodeError, RecursionError):
             raise ValueError('Invalid JSON') from None
         if not isinstance(value, dict):
             raise ValueError('JSON object required')
