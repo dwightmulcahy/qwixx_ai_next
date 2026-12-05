@@ -99,13 +99,21 @@ def save(model,path,**meta):
 
 def load(path):
     checkpoint=torch.load(path,map_location="cpu",weights_only=True)
+    if not isinstance(checkpoint,dict):
+        raise ValueError("Invalid checkpoint mapping")
+    size=checkpoint.get("obs_size")
+    if type(size) is not int or not 1<=size<=4096:
+        raise ValueError("Invalid checkpoint observation size")
+    weights=checkpoint.get("model")
+    if not isinstance(weights,dict) or not all(isinstance(key,str) for key in weights):
+        raise ValueError("Invalid checkpoint model mapping")
     architecture=checkpoint.get("architecture")
     if architecture is None:
         keys=checkpoint["model"].keys()
         architecture=(DUELING_ARCH if any(key.startswith("trunk.") or key.startswith("advantage.") for key in keys)
                       else LEGACY_ARCH)
     if architecture==DUELING_ARCH:
-        model=network(checkpoint["obs_size"])
+        model=network(size)
     elif architecture==LEGACY_ARCH:
         model=legacy_network(checkpoint["obs_size"])
     else:
