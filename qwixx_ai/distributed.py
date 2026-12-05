@@ -679,7 +679,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not BROWSER_TRAINING_ENABLED:return self.reply({'error':'Browser training disabled'},403)
                 if self.limited(training=True):return self.reply({'error':'Rate limit exceeded'},429)
                 if not self.authorized_worker():return self.reply({'error':'Unauthorized worker'},403)
-                job=self.coord.ticket();job['rolls']=rolls_for(job['seed']);return self.reply(job)
+                try:job=self.coord.ticket()
+                except ValueError:return self.reply({'error':'Training ticket capacity exhausted; retry shortly'},503)
+                job['rolls']=rolls_for(job['seed']);return self.reply(job)
             self.send_error(404)
         except (BrokenPipeError,ConnectionResetError):pass
         except Exception:
