@@ -1,4 +1,5 @@
 """Dueling Q-network architecture regressions."""
+import pytest
 import torch
 
 from qwixx_ai.env import ACTION_COUNT
@@ -45,3 +46,15 @@ def test_legacy_checkpoint_loader_remains_available_for_research(tmp_path):
     restored=load(path)
     assert model_architecture(restored)=="mlp-v1"
     assert restored(torch.zeros(262)).shape==(ACTION_COUNT,)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("factory", [network, legacy_network])
+def test_checkpoint_rejects_nonfinite_parameters(tmp_path, value, factory):
+    path = tmp_path / "invalid.pt"
+    model = factory(262)
+    with torch.no_grad():
+        next(model.parameters()).view(-1)[0] = value
+    save(model, path)
+    with pytest.raises(ValueError, match="non-finite model parameters"):
+        load(path)
