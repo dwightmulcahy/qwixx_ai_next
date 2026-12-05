@@ -129,6 +129,8 @@ def test_worker_rate_limit_logic():
         rate_lock=Handler.rate_lock
         rate_buckets={}
         limited=Handler.limited
+        _rate_limited=Handler._rate_limited
+        rate_bucket_capacity=Handler.rate_bucket_capacity
     f=Fake()
     assert all(not f.limited() for _ in range(120))
     assert f.limited()

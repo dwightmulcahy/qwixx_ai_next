@@ -116,6 +116,8 @@ def test_training_rate_limit_is_separate_from_general_limit():
         client_address = ("192.0.2.10", 12345)
         rate_lock = Handler.rate_lock
         rate_buckets = {}
+        _rate_limited = Handler._rate_limited
+        rate_bucket_capacity = Handler.rate_bucket_capacity
 
     with patch("qwixx_ai.distributed.time.monotonic", return_value=1000.0):
         for _ in range(120):
