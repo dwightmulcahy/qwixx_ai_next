@@ -111,5 +111,7 @@ def load(path):
     else:
         raise ValueError(f"Unsupported model architecture: {architecture}")
     model.load_state_dict(checkpoint["model"])
+    if not all(torch.isfinite(parameter).all().item() for parameter in model.parameters()):
+        raise ValueError('Checkpoint contains non-finite model parameters')
     model.eval()
     return model
