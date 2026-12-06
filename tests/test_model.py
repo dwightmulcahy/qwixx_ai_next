@@ -58,3 +58,23 @@ def test_checkpoint_rejects_nonfinite_parameters(tmp_path, value, factory):
     save(model, path)
     with pytest.raises(ValueError, match="non-finite model parameters"):
         load(path)
+
+
+@pytest.mark.parametrize("size", [None, True, 0, -1, 4097, 2**63, "262", 262.0])
+def test_checkpoint_rejects_invalid_size_before_allocation(tmp_path, monkeypatch, size):
+    from qwixx_ai import model as module
+    path = tmp_path / "invalid.pt"
+    torch.save({"obs_size": size, "model": {}, "architecture": DUELING_ARCH}, path)
+    def unexpected_allocation(*args):
+        pytest.fail("Invalid metadata reached model allocation")
+    monkeypatch.setattr(module, "network", unexpected_allocation)
+    with pytest.raises(ValueError, match="observation size"):
+        load(path)
+
+
+@pytest.mark.parametrize("payload", [[], {"obs_size": 262}, {"obs_size": 262, "model": []}, {"obs_size": 262, "model": {1: torch.zeros(1)}}])
+def test_checkpoint_rejects_invalid_mappings(tmp_path, payload):
+    path = tmp_path / "invalid.pt"
+    torch.save(payload, path)
+    with pytest.raises(ValueError, match="mapping"):
+        load(path)
