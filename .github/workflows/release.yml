@@ -99,7 +99,7 @@ jobs:
           test "$check_conclusion" = success
 
       - name: Generate grouped conventional-commit changelog
-        uses: dwightmulcahy/repo-template/.github/actions/release-notes@f508f4b91a429dcbe7cfa6cdb6205f8d90f28042
+        uses: dwightmulcahy/repo-template/.github/actions/release-notes@771fd24765550893629949cb4cd3a27359a4d3e2
         with:
           tag: ${{ steps.version.outputs.tag }}
           project-name: Qwixx AI
