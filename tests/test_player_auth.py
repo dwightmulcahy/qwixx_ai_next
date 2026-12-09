@@ -144,3 +144,59 @@ def test_smtp_certificate_failure_prevents_credentials_and_code(tmp_path, monkey
         assert store.db.execute("SELECT COUNT(*) FROM auth_codes").fetchone()[0] == 0
     finally:
         store.db.close()
+
+
+def test_verification_digest_is_keyed_and_bound_to_email(tmp_path, monkeypatch):
+    import hashlib
+    import hmac
+
+    _configure_shared_smtp(monkeypatch)
+    _reset_fake_smtp()
+    store = PlayerStats(tmp_path / "keyed.sqlite3")
+    try:
+        with patch("qwixx_ai.player_stats.smtplib.SMTP", FakeSMTP), patch(
+            "qwixx_ai.player_stats.secrets.randbelow", return_value=123456
+        ):
+            store.request_code("player@example.com")
+        digest = store.db.execute("SELECT digest FROM auth_codes").fetchone()[0]
+        message = b"player@example.com:123456"
+        assert digest == "hmac-v1:" + hmac.new(
+            store._verification_key, message, hashlib.sha256
+        ).hexdigest()
+        assert digest != hashlib.sha256(message).hexdigest()
+        assert digest != store._verification_digest("other@example.com", "123456")
+        assert store.verify_code("player@example.com", "123456")["token"]
+        with pytest.raises(ValueError, match="expired"):
+            store.verify_code("player@example.com", "123456")
+    finally:
+        store.db.close()
+
+
+def test_restart_and_legacy_digest_cannot_authenticate(tmp_path, monkeypatch):
+    import hashlib
+    import time
+
+    _configure_shared_smtp(monkeypatch)
+    _reset_fake_smtp()
+    path = tmp_path / "restart.sqlite3"
+    store = PlayerStats(path)
+    with patch("qwixx_ai.player_stats.smtplib.SMTP", FakeSMTP), patch(
+        "qwixx_ai.player_stats.secrets.randbelow", return_value=123456
+    ):
+        store.request_code("player@example.com")
+    now = time.time()
+    store.db.execute("INSERT INTO auth_codes VALUES (?,?,?,?,?,?)", (
+        "legacy@example.com",
+        hashlib.sha256(b"legacy@example.com:123456").hexdigest(),
+        now + 600, 0, now, None,
+    ))
+    store.db.commit()
+    store.db.close()
+    reopened = PlayerStats(path)
+    try:
+        for email in ("player@example.com", "legacy@example.com"):
+            with pytest.raises(ValueError, match="Incorrect"):
+                reopened.verify_code(email, "123456")
+        assert reopened.db.execute("SELECT COUNT(*) FROM auth_sessions").fetchone()[0] == 0
+    finally:
+        reopened.db.close()

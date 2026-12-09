@@ -16,6 +16,7 @@ import uuid
 class PlayerStats:
     def __init__(self, path):
         self.lock = threading.RLock()
+        self._verification_key = secrets.token_bytes(32)
         self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=20)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, created REAL NOT NULL)")
@@ -62,6 +63,13 @@ class PlayerStats:
             raise ValueError("Invalid email")
         return email
 
+    def _verification_digest(self, email, code):
+        # A process-local key deliberately expires outstanding codes on restart.
+        # Never persist the key alongside the low-entropy verification codes.
+        return "hmac-v1:" + hmac.new(
+            self._verification_key, (email + ":" + code).encode(), hashlib.sha256
+        ).hexdigest()
+
     def request_code(self,email,name=None):
         email=self.normalize_email(email)
         if name is not None:
@@ -82,7 +90,7 @@ class PlayerStats:
             if previous and now-previous[0]<60:
                 raise ValueError("Please wait 60 seconds before requesting another code")
             code=f"{secrets.randbelow(1000000):06d}"
-            digest=hashlib.sha256((email+":"+code).encode()).hexdigest()
+            digest=self._verification_digest(email, code)
             message=EmailMessage()
             message["From"]=user;message["To"]=email;message["Subject"]="Qwixx AI verification code"
             message.set_content(f"Your Qwixx AI sign-in code is {code}. It expires in 10 minutes. If you did not request this, ignore this message.")
@@ -103,7 +111,7 @@ class PlayerStats:
             row=self.db.execute("SELECT digest,expires,attempts,name FROM auth_codes WHERE email=?",(email,)).fetchone()
             if not row or now>=row[1] or row[2]>=5:
                 raise ValueError("Code expired or too many attempts; request another")
-            digest=hashlib.sha256((email+":"+code).encode()).hexdigest()
+            digest=self._verification_digest(email, code)
             if not hmac.compare_digest(digest,row[0]):
                 self.db.execute("UPDATE auth_codes SET attempts=attempts+1 WHERE email=?",(email,))
                 self.db.commit()
