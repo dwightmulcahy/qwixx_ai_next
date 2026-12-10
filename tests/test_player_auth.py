@@ -200,3 +200,41 @@ def test_restart_and_legacy_digest_cannot_authenticate(tmp_path, monkeypatch):
         assert reopened.db.execute("SELECT COUNT(*) FROM auth_sessions").fetchone()[0] == 0
     finally:
         reopened.db.close()
+
+
+def test_session_digest_expiry_and_independent_revocation(tmp_path, monkeypatch):
+    import hashlib
+
+    _configure_shared_smtp(monkeypatch)
+    _reset_fake_smtp()
+    clock = [1000000.0]
+    monkeypatch.setattr("qwixx_ai.player_stats.time.time", lambda: clock[0])
+    store = PlayerStats(tmp_path / "players.sqlite3")
+    try:
+        with patch("qwixx_ai.player_stats.smtplib.SMTP", FakeSMTP):
+            def sign_in():
+                store.request_code("player@example.com")
+                code = re.search(r"\b\d{6}\b", FakeSMTP.messages[-1].get_content()).group()
+                return store.verify_code("player@example.com", code)
+
+            first = sign_in()
+            clock[0] += 61
+            second = sign_in()
+        pid = first["player"]["id"]
+        assert second["player"]["id"] == pid
+        assert first["token"] != second["token"]
+        rows = store.db.execute("SELECT token_hash, expires FROM auth_sessions").fetchall()
+        assert dict(rows) == {
+            hashlib.sha256(first["token"].encode()).hexdigest(): 1000000.0 + 30 * 86400,
+            hashlib.sha256(second["token"].encode()).hexdigest(): 1000061.0 + 30 * 86400,
+        }
+        assert store.authenticate(first["token"]) == pid
+        store.logout(first["token"])
+        assert store.authenticate(first["token"]) is None
+        assert store.authenticate(second["token"]) == pid
+        clock[0] = 1000061.0 + 30 * 86400 - 1
+        assert store.authenticate(second["token"]) == pid
+        clock[0] += 1
+        assert store.authenticate(second["token"]) is None
+    finally:
+        store.db.close()
