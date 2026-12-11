@@ -238,3 +238,34 @@ def test_session_digest_expiry_and_independent_revocation(tmp_path, monkeypatch)
         assert store.authenticate(second["token"]) is None
     finally:
         store.db.close()
+
+
+@pytest.mark.parametrize("boundary", ["expiry", "attempts"])
+def test_verification_code_rejects_exact_security_boundary(tmp_path, monkeypatch, boundary):
+    _configure_shared_smtp(monkeypatch)
+    _reset_fake_smtp()
+    clock = [1000000.0]
+    monkeypatch.setattr("qwixx_ai.player_stats.time.time", lambda: clock[0])
+    store = PlayerStats(tmp_path / "boundaries.sqlite3")
+    try:
+        with patch("qwixx_ai.player_stats.smtplib.SMTP", FakeSMTP), patch(
+            "qwixx_ai.player_stats.secrets.randbelow", side_effect=[123456, 654321]
+        ):
+            store.request_code("player@example.com")
+            if boundary == "expiry":
+                clock[0] += 600
+            else:
+                for _ in range(5):
+                    with pytest.raises(ValueError, match="Incorrect"):
+                        store.verify_code("player@example.com", "000000")
+                assert store.db.execute("SELECT attempts FROM auth_codes").fetchone()[0] == 5
+                clock[0] += 60
+            with pytest.raises(ValueError, match="expired or too many attempts"):
+                store.verify_code("player@example.com", "123456")
+            assert store.db.execute("SELECT COUNT(*) FROM auth_sessions").fetchone()[0] == 0
+            store.request_code("player@example.com")
+            with pytest.raises(ValueError, match="Incorrect"):
+                store.verify_code("player@example.com", "123456")
+            assert store.verify_code("player@example.com", "654321")["token"]
+    finally:
+        store.db.close()
