@@ -1,7 +1,7 @@
 """Centralized training coordinator with browser-generated, server-verified games."""
 import socket
 from urllib.parse import urlsplit
-import json, os, random, secrets, threading, time, copy, uuid, sqlite3, smtplib, logging, hashlib, base64, re
+import json, os, random, secrets, threading, time, copy, uuid, smtplib, logging, hashlib, base64, re
 from collections import deque
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -18,11 +18,12 @@ from .tournament import evaluate
 from .web import HTML as GAME_HTML, Session
 from .favicon import FAVICON_SVG
 from .social_preview import SOCIAL_PREVIEW_PNG
+from .storage import private_database
 from .player_stats import PlayerStats
 from .learning import potential, shaped_reward, terminal_reward
 
 ROOT=Path(os.getenv('QWIXX_DATA', Path.cwd()/'runs'))
-ROOT.mkdir(parents=True,exist_ok=True)
+ROOT.mkdir(mode=0o700,parents=True,exist_ok=True)
 WORKER_TOKEN=os.getenv('QWIXX_WORKER_TOKEN','')
 ADMIN_TOKEN=os.getenv('QWIXX_ADMIN_TOKEN','')
 DEFAULT_PUBLIC_ORIGIN='https://qwixx.dwights.dev'
@@ -83,7 +84,7 @@ class Coordinator:
     def __init__(self):
         self.lock=threading.RLock();self.training_lock=threading.Lock();self.rng=random.Random()
         self.pending={};self.replay=deque(maxlen=50000);self.priorities=deque(maxlen=50000);self.replay_revision=0
-        self.db=sqlite3.connect(ROOT/'training.sqlite3',check_same_thread=False,timeout=20)
+        self.db=private_database(ROOT/'training.sqlite3')
         self.db.execute('PRAGMA journal_mode=WAL')
         self.db.execute('CREATE TABLE IF NOT EXISTS games (id INTEGER PRIMARY KEY, source TEXT NOT NULL, scores TEXT NOT NULL, moves TEXT, created REAL NOT NULL, seed INTEGER)')
         columns={row[1] for row in self.db.execute('PRAGMA table_info(games)')}

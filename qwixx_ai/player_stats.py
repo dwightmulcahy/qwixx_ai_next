@@ -8,6 +8,7 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 import sqlite3
+from .storage import private_database
 import threading
 import time
 import uuid
@@ -17,7 +18,7 @@ class PlayerStats:
     def __init__(self, path):
         self.lock = threading.RLock()
         self._verification_key = secrets.token_bytes(32)
-        self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=20)
+        self.db = private_database(path)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, created REAL NOT NULL)")
         self.db.execute("""CREATE TABLE IF NOT EXISTS results (
