@@ -37,3 +37,16 @@ def test_file_and_archive_limits_precede_loading(tmp_path, monkeypatch):
     monkeypatch.setattr(io, "MAX_BYTES", 10)
     with pytest.raises(ValueError, match="file size"):
         io.read_checkpoint(path)
+
+
+def test_correction_size_checked_before_allocation(tmp_path):
+    from qwixx_ai.model import network
+    from qwixx_ai.phase105_correction import Correction, corrected_policy
+
+    base, head = tmp_path / "base.pt", tmp_path / "head.pt"
+    torch.save({"model": network(8).state_dict(), "obs_size": 8}, base)
+    torch.save({"obs_size": 4097}, head)
+    with pytest.raises(ValueError, match="correction observation size"):
+        corrected_policy(base, head)
+    torch.save({"obs_size": 8, "model": Correction(8).state_dict()}, head)
+    assert callable(corrected_policy(base, head))
