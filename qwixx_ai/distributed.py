@@ -12,13 +12,13 @@ from .core import Game
 from .env import observe,mask,encode,decode
 from .model import (network,choose,save,load,export_policy,model_architecture,
                     model_input_size,DUELING_ARCH)
+from .atomic import atomic_checkpoint
 from .heuristic_v2 import heuristic_v2
 from .rollout_policy import rollout_policy
 from .tournament import evaluate
 from .web import HTML as GAME_HTML, Session
 from .favicon import FAVICON_SVG
 from .social_preview import SOCIAL_PREVIEW_PNG
-from .atomic import atomic_checkpoint
 from .player_stats import PlayerStats
 from .learning import potential, shaped_reward, terminal_reward
 
