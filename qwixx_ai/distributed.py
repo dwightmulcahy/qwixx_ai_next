@@ -42,6 +42,34 @@ def public_origin(value):
 
 PUBLIC_ORIGIN=public_origin(os.getenv('QWIXX_PUBLIC_ORIGIN', DEFAULT_PUBLIC_ORIGIN))
 MAX_BODY=350_000
+
+
+def unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON key")
+    return result
+
+
+def reject_noninteger(value):
+    # No POST endpoint accepts floating-point fields.
+    raise ValueError("Unsupported number")
+
+
+def parse_move(data):
+    sid = data.get('session_id')
+    if not isinstance(sid, str) or not 1 <= len(sid) <= 64 or not sid.isascii() or not sid.isalnum():
+        raise ValueError("Invalid session identifier")
+    action = data.get('action')
+    if action is None:
+        return sid, None
+    if (not isinstance(action, list) or len(action) != 3
+            or type(action[0]) is not int or not 0 <= action[0] <= 3
+            or type(action[1]) is not int or not 2 <= action[1] <= 12
+            or type(action[2]) is not bool):
+        raise ValueError("Invalid move")
+    return sid, tuple(action)
+
 MAX_PENDING=500
 MAX_BROWSER_WORKERS=max(1,min(8,int(os.getenv('QWIXX_MAX_BROWSER_WORKERS','2'))))
 
@@ -743,7 +771,8 @@ class Handler(BaseHTTPRequestHandler):
             body = self.rfile.read(size)
             if len(body) != size:
                 raise ValueError('Incomplete body')
-            value = json.loads(body)
+            value = json.loads(body.decode("utf-8"), object_pairs_hook=unique_object,
+                               parse_float=reject_noninteger, parse_constant=reject_noninteger)
         except (ValueError, UnicodeDecodeError, RecursionError):
             raise ValueError('Invalid JSON') from None
         if not isinstance(value, dict):
@@ -827,7 +856,7 @@ class Handler(BaseHTTPRequestHandler):
                     result=self.coord.new_session(data.get('difficulty','champion'),owner,optimal,randomize,game_mode)
                     if owner is None:return self.guest_session_reply(result)
                 else:
-                    a=data.get('action');a=None if a is None else tuple(a);sid=data.get('session_id','');entry=self.coord.sessions.get(sid)
+                    sid,a=parse_move(data);entry=self.coord.sessions.get(sid)
                     if entry and not self.owns_session(sid,entry):return self.reply({'error':'Session belongs to another player'},403)
                     if self.path=='/undo-step1':result=self.coord.session_undo_step1(sid,data.get('expected_turn'),data.get('expected_phase'))
                     else:result=self.coord.session_action(sid,a,data.get('expected_turn'),data.get('expected_phase'))
