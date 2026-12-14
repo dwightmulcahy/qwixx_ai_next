@@ -18,6 +18,7 @@ from .tournament import evaluate
 from .web import HTML as GAME_HTML, Session
 from .favicon import FAVICON_SVG
 from .social_preview import SOCIAL_PREVIEW_PNG
+from .atomic import atomic_checkpoint
 from .player_stats import PlayerStats
 from .learning import potential, shaped_reward, terminal_reward
 
@@ -324,14 +325,17 @@ class Coordinator:
                 champion_snapshot=copy.deepcopy(self.best_model).eval() if self.best_model is not None else None
             model_snapshot=copy.deepcopy(self.model).eval()
             optimizer_state=copy.deepcopy(self.optimizer.state_dict())
-        temp=ROOT/'latest.tmp.pt';save(model_snapshot,temp,updates=updates,games=games);temp.replace(ROOT/'latest.pt')
-        state_tmp=ROOT/'trainer.tmp.pt';torch.save({'optimizer':optimizer_state,'updates':updates,'games':games,'version':version},state_tmp);state_tmp.replace(ROOT/'trainer.pt')
+        with atomic_checkpoint(ROOT / 'latest.pt') as stream:
+            save(model_snapshot, stream, updates=updates, games=games)
+        with atomic_checkpoint(ROOT / 'trainer.pt') as stream:
+            torch.save({'optimizer':optimizer_state,'updates':updates,'games':games,'version':version}, stream)
         result=evaluate(model_snapshot,192,seed=123450)
         champion_eval=evaluate(champion_snapshot,192,seed=123450) if champion_snapshot is not None else None
         result['champion_win_share']=champion_eval['win_share'] if champion_eval else None
         promoted=champion_eval is None or result['win_share']>champion_eval['win_share']+0.03
         if promoted:
-            candidate=ROOT/'candidate.pt';save(model_snapshot,candidate,updates=updates,games=games,win_share=result['win_share']);candidate.replace(ROOT/'best.pt')
+            with atomic_checkpoint(ROOT / 'best.pt') as stream:
+                save(model_snapshot, stream, updates=updates, games=games, win_share=result['win_share'])
         with self.lock:
             self.version+=1
             self.last_eval=result
@@ -760,7 +764,7 @@ class Handler(BaseHTTPRequestHandler):
                 body=json.dumps({'player':result['player']}).encode();self.send_response(200);self.send_header('Set-Cookie',cookie);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
             except (ValueError,TypeError,RuntimeError) as e:return self.reply({'error':str(e)},400 if isinstance(e,ValueError) else 503)
             except (smtplib.SMTPException,OSError):
-                logging.exception('Email verification SMTP delivery failed')
+                logging.error('Email verification SMTP delivery failed')
                 return self.reply({'error':'Email delivery failed. Check Gmail app password and SMTP connectivity.'},503)
         if self.path in ('/reset','/move','/undo-step1'):
             if self.game_limited():return self.reply({'error':'Too many game requests'},429)
