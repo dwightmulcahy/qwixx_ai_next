@@ -41,7 +41,7 @@ def read_checkpoint(path):
             elements += item.numel()
             if (tensors > 256 or elements > MAX_BYTES // 4 or item.ndim > 4
                     or any(dim > 65536 for dim in item.shape)):
-                raise ValueError("Checkpoint tensor exceeds limits")
+                raise ValueError("Checkpoint tensor schema exceeds limits")
             if item.layout == torch.strided and not torch.isfinite(item).all().item():
                 raise ValueError("Checkpoint contains non-finite model parameters")
         elif isinstance(item, float) and not math.isfinite(item):
