@@ -2,6 +2,7 @@ import random
 import numpy as np
 import torch
 from torch import nn
+from .checkpoint_io import read_checkpoint
 from .env import ACTION_COUNT,observe,mask,decode
 
 DUELING_ARCH="dueling-v1"
@@ -98,7 +99,7 @@ def save(model,path,**meta):
 
 
 def load(path):
-    checkpoint=torch.load(path,map_location="cpu",weights_only=True)
+    checkpoint=read_checkpoint(path)
     if not isinstance(checkpoint,dict):
         raise ValueError("Invalid checkpoint mapping")
     size=checkpoint.get("obs_size")
