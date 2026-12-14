@@ -17,7 +17,7 @@ def test_browser_origin(monkeypatch, origin, site, allowed):
     assert handler.browser_post_allowed() is allowed
 
 
-@pytest.mark.parametrize('path', ['/api/auth/request','/api/auth/verify','/api/auth/logout','/reset','/move','/undo-step1'])
+@pytest.mark.parametrize('path', ['/api/admin','/api/submit','/api/auth/request','/api/auth/verify','/api/auth/logout','/reset','/move','/undo-step1'])
 def test_cross_origin_rejected_before_mutation(path):
     handler = distributed.Handler.__new__(distributed.Handler)
     handler.path = path
@@ -46,3 +46,24 @@ def test_direct_http_origin(origin, site, host, allowed):
     if host is not None:
         handler.headers['Host'] = host
     assert handler.browser_post_allowed() is allowed
+
+
+@pytest.mark.parametrize('headers,allowed', [
+    ({}, False),
+    ({'Referer': 'https://good.example/play?q=1'}, True),
+    ({'Referer': 'https://good.example.evil/'}, False),
+    ({'Referer': 'https://['}, False),
+    ({'Referer': 'https://evil.example/', 'Origin': 'https://good.example'}, False),
+    ({'Sec-Fetch-Site': 'same-origin'}, True),
+])
+def test_cookie_requires_browser_source(monkeypatch, headers, allowed):
+    monkeypatch.setattr(distributed, 'PUBLIC_ORIGIN', 'https://good.example')
+    handler = distributed.Handler.__new__(distributed.Handler)
+    handler.headers = Message()
+    handler.headers['Cookie'] = 'qwixx_auth=example'
+    for key, value in headers.items():
+        handler.headers[key] = value
+    assert handler.browser_post_allowed() is allowed
+    handler.headers['Origin'] = 'https://good.example'
+    handler.headers['Origin'] = 'https://evil.example'
+    assert not handler.browser_post_allowed()

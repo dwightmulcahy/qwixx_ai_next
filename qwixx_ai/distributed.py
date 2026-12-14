@@ -719,18 +719,33 @@ class Handler(BaseHTTPRequestHandler):
         return value
 
     def browser_post_allowed(self):
-        if self.headers.get('Sec-Fetch-Site') in ('cross-site', 'same-site'):
+        for name in ('Origin', 'Referer', 'Host', 'Sec-Fetch-Site', 'Content-Type'):
+            if hasattr(self.headers, 'get_all') and len(self.headers.get_all(name, [])) > 1:
+                return False
+        site = self.headers.get('Sec-Fetch-Site')
+        if site in ('cross-site', 'same-site'):
             return False
         origin = self.headers.get('Origin')
-        if origin is None or origin == PUBLIC_ORIGIN:
-            return True
-        # Browser-controlled fetch metadata and exact Host preserve direct LAN access.
+        referer = self.headers.get('Referer')
+        if referer is not None:
+            try:
+                parsed = urlsplit(referer)
+            except ValueError:
+                return False
+            source = parsed.scheme + '://' + parsed.netloc
+            if origin is not None and source != origin:
+                return False
+            origin = source
+        if origin is None:
+            # JSON requires CORS preflight, which this server does not grant.
+            media = self.headers.get('Content-Type', '').split(';', 1)[0].strip().lower()
+            return not self.headers.get('Cookie') or site == 'same-origin' or media == 'application/json'
         host = self.headers.get('Host')
-        return bool(host and self.headers.get('Sec-Fetch-Site') == 'same-origin'
-                    and origin == 'http://' + host)
+        return origin == PUBLIC_ORIGIN or bool(host and site == 'same-origin'
+                                               and origin == 'http://' + host)
 
     def do_POST(self):
-        if self.path in ('/api/auth/request','/api/auth/verify','/api/auth/logout','/reset','/move','/undo-step1') and not self.browser_post_allowed():
+        if not self.browser_post_allowed():
             return self.reply({'error':'Cross-origin request forbidden'},403)
         if self.path=='/api/admin':
             if not ADMIN_TOKEN or not secrets.compare_digest(self.headers.get('X-Admin-Token','').encode(),ADMIN_TOKEN.encode()):return self.reply({'error':'Unauthorized'},403)
