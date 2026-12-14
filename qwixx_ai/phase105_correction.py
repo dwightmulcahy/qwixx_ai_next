@@ -11,6 +11,7 @@ import numpy as np
 import torch
 from torch import nn
 
+from .checkpoint_io import read_checkpoint
 from .env import ACTION_COUNT, encode, mask, observe
 from .model import choose, load
 
@@ -71,8 +72,9 @@ def corrected_policy(base_checkpoint, correction_checkpoint,
                      margin=1.5, seat_filter=(2, 3),
                      enable_experimental_overrides=False):
     base = load(base_checkpoint)
-    payload = torch.load(correction_checkpoint, map_location="cpu",
-                         weights_only=True)
+    payload = read_checkpoint(correction_checkpoint)
+    if type(payload.get("obs_size")) is not int or not 1 <= payload["obs_size"] <= 4096:
+        raise ValueError("Invalid correction observation size")
     head = Correction(payload["obs_size"])
     head.load_state_dict(payload["model"])
     head.eval()

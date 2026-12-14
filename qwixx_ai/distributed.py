@@ -8,6 +8,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import numpy as np
 import torch
 from torch import nn
+from .checkpoint_io import read_checkpoint
 from .core import Game
 from .env import observe,mask,encode,decode
 from .model import (network,choose,save,load,export_policy,model_architecture,
@@ -117,20 +118,23 @@ class Coordinator:
                 if model_input_size(candidate)!=self.obs_size or model_architecture(candidate)!=DUELING_ARCH:
                     raise ValueError('Legacy champion observation/architecture')
                 self.best_model=candidate
-                self.best=float(torch.load(best_path,map_location='cpu',weights_only=True).get('win_share',-1))
+                self.best=float(read_checkpoint(best_path).get('win_share',-1))
                 self.league.append(copy.deepcopy(candidate).eval())
             except Exception as exc:print('Best checkpoint load failed:',exc,flush=True)
         self.optimizer=torch.optim.Adam(self.model.parameters(),lr=3e-4)
         state_path=ROOT/'trainer.pt'
         if state_path.exists():
             try:
-                state=torch.load(state_path,map_location='cpu',weights_only=True)
+                state=read_checkpoint(state_path)
                 if model_input_size(self.model)!=self.obs_size or model_architecture(self.model)!=DUELING_ARCH:
                     raise ValueError('Incompatible current model')
                 if checkpoint.exists():
                     saved=load(checkpoint)
                     if model_input_size(saved)!=self.obs_size or model_architecture(saved)!=DUELING_ARCH:
                         raise ValueError('Legacy optimizer state; starting fresh')
+                if any(type(state.get(k,0)) is not int or not 0 <= state.get(k,0) < 2**63
+                       for k in ('updates','games','version')):
+                    raise ValueError('Invalid trainer counters')
                 self.optimizer.load_state_dict(state['optimizer'])
                 self.updates=state.get('updates',0)
                 self.games=state.get('games',0)
