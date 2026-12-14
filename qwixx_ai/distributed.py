@@ -149,11 +149,14 @@ class Coordinator:
             token=secrets.token_urlsafe(24);seed=self.rng.randrange(2**31)
             self.pending[token]=(seed,now,peer)
             return {'ticket':token,'seed':seed,'max_moves':1000,'policy_version':self.version}
-    def accept(self,data):
+    def accept(self,data,*,peer=None):
+        if not isinstance(data,dict) or data.keys() != {'ticket','moves'}:raise ValueError('Invalid submission')
         token=data.get('ticket');moves=data.get('moves')
         if not isinstance(token,str) or not isinstance(moves,list) or len(moves)>1000:raise ValueError('Invalid submission')
         with self.lock:
-            item=self.pending.pop(token,None)
+            item=self.pending.get(token)
+            if item and len(item)>2 and item[2]!=peer:raise ValueError('Expired or unknown ticket')
+            self.pending.pop(token,None)
             if item is None or time.time()-item[1]>900:raise ValueError('Expired or unknown ticket')
             seed=item[0]
         game=Game(seed=seed);last=[None]*4;transitions=[]
@@ -792,7 +795,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.limited(training=True):return self.reply({'error':'Rate limit exceeded'},429)
         if not self.authorized_worker():return self.reply({'error':'Unauthorized worker'},403)
         try:
-            data=self.read_json_body(max_bytes=MAX_BODY);result=self.coord.accept(data);self.reply(result)
+            data=self.read_json_body(max_bytes=MAX_BODY);result=self.coord.accept(data,peer=self.client_address[0]);self.reply(result)
         except (ValueError,json.JSONDecodeError) as e:self.reply({'error':str(e)},400)
     def log_message(self,fmt,*args):
         if os.getenv('QWIXX_HTTP_LOG'):super().log_message(fmt,*args)

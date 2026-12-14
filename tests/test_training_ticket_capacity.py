@@ -39,3 +39,28 @@ def test_peer_ticket_quota_and_expiry(monkeypatch):
     coord.pending[token] = (seed, 99.0, peer)
     assert coord.ticket('peer-a')['ticket'] in coord.pending
     assert token not in coord.pending
+
+
+def test_peer_mismatch_does_not_consume_ticket(monkeypatch):
+    import random
+    import threading
+    import pytest
+
+    coord = distributed.Coordinator.__new__(distributed.Coordinator)
+    coord.lock = threading.Lock()
+    coord.pending = {}
+    coord.rng = random.Random(1)
+    coord.version = 1
+    token = coord.ticket('peer-a')['ticket']
+    data = {'ticket': token, 'moves': []}
+    with pytest.raises(ValueError, match='Invalid submission'):
+        coord.accept(dict(data, reward=100), peer='peer-a')
+    for peer in (None, 'peer-b'):
+        with pytest.raises(ValueError, match='unknown ticket'):
+            coord.accept(data, peer=peer)
+    assert token in coord.pending
+    with pytest.raises(ValueError, match='Incomplete game'):
+        coord.accept(data, peer='peer-a')
+    assert token not in coord.pending
+    with pytest.raises(ValueError, match='unknown ticket'):
+        coord.accept(data, peer='peer-a')

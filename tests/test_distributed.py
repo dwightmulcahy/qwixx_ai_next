@@ -1561,7 +1561,7 @@ def test_runtime_http_branch_matrix(tmp_path, monkeypatch):
         assert error_code("/api/submit", "POST", {}) == 403
         TestHandler.authorized_worker = lambda self: True
         assert error_code("/api/submit", "POST", {}) == 400
-        coord.accept = lambda data: {"accepted": True, "echo": data.get("ok")}
+        coord.accept = lambda data, *, peer: {"accepted": True, "echo": data.get("ok")}
         with request("/api/submit", "POST", {"ok": 7}) as response:
             assert json.load(response) == {"accepted": True, "echo": 7}
     finally:
