@@ -118,7 +118,16 @@ def load(path):
         model=legacy_network(checkpoint["obs_size"])
     else:
         raise ValueError(f"Unsupported model architecture: {architecture}")
-    model.load_state_dict(checkpoint["model"])
+    expected = model.state_dict()
+    if weights.keys() != expected.keys():
+        raise ValueError("Checkpoint keys do not match model architecture")
+    for key, reference in expected.items():
+        value = weights[key]
+        if (not isinstance(value, torch.Tensor) or value.layout != torch.strided
+                or value.device.type != "cpu" or value.dtype != reference.dtype
+                or value.shape != reference.shape):
+            raise ValueError("Invalid checkpoint tensor schema")
+    model.load_state_dict(weights)
     if not all(torch.isfinite(parameter).all().item() for parameter in model.parameters()):
         raise ValueError('Checkpoint contains non-finite model parameters')
     model.eval()
