@@ -269,3 +269,32 @@ def test_verification_code_rejects_exact_security_boundary(tmp_path, monkeypatch
             assert store.verify_code("player@example.com", "654321")["token"]
     finally:
         store.db.close()
+
+
+def test_session_survives_restart_and_expired_rows_are_pruned(tmp_path, monkeypatch):
+    _configure_shared_smtp(monkeypatch)
+    _reset_fake_smtp()
+    clock = [1000000.0]
+    monkeypatch.setattr("qwixx_ai.player_stats.time.time", lambda: clock[0])
+    path = tmp_path / "session-restart.sqlite3"
+    store = PlayerStats(path)
+    try:
+        with patch("qwixx_ai.player_stats.smtplib.SMTP", FakeSMTP), patch(
+            "qwixx_ai.player_stats.secrets.randbelow", return_value=123456
+        ):
+            store.request_code("player@example.com")
+            session = store.verify_code("player@example.com", "123456")
+    finally:
+        store.db.close()
+    reopened = PlayerStats(path)
+    try:
+        assert reopened.authenticate(session["token"]) == session["player"]["id"]
+    finally:
+        reopened.db.close()
+    clock[0] += 30 * 86400
+    expired = PlayerStats(path)
+    try:
+        assert expired.authenticate(session["token"]) is None
+        assert expired.db.execute("SELECT COUNT(*) FROM auth_sessions").fetchone()[0] == 0
+    finally:
+        expired.db.close()
