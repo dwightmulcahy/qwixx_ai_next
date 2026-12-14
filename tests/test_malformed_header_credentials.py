@@ -31,4 +31,4 @@ def test_worker_credentials(monkeypatch):
         handler.headers = {"X-Worker-Token": token}
         assert handler.authorized_worker() is allowed
     monkeypatch.setattr(distributed, "WORKER_TOKEN", "")
-    assert handler.authorized_worker()
+    assert not handler.authorized_worker()

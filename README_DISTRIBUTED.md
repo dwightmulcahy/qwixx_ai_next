@@ -19,7 +19,7 @@ Visit `http://YOUR_NAS_IP:8765` and click **Start browser training** on as many 
 - The web game itself currently uses heuristic opponents; new model checkpoints are **not automatically loaded into the interactive game**.
 - Browser training is subject to throttling and tab suspension. One browser sends one game at a time.
 - A single browser game session is shared among visitors. Multi-user independent play sessions are not implemented.
-- The HTTP endpoints have no login; keep on a trusted LAN. A token is supported for API workers but **not for the bundled browser JS**, so do not enable `QWIXX_WORKER_TOKEN` when using browser workers.
+- Sign in before starting browser training. Jobs and uploads require a live player session. Setting `QWIXX_WORKER_TOKEN` restricts training to API clients sending `X-Worker-Token` and disables bundled browser contributions.
 - The Qwixx rules engine is experimental and has not been certified against all official edge cases.
 - The in-memory replay buffer is not durable; completed model checkpoints and metrics are persistent. A container restart clears replay experience.
 - The current trainer has no explicit CPU throttling other than PyTorch thread count and a short pause per rollout.

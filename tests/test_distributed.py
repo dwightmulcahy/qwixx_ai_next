@@ -1650,7 +1650,7 @@ def test_handler_cookie_worker_rate_and_logging_edges(monkeypatch):
     handler.client_address = ("127.0.0.1", 12345)
 
     monkeypatch.setattr(distributed, "WORKER_TOKEN", "")
-    assert handler.authorized_worker()
+    assert not handler.authorized_worker()
     monkeypatch.setattr(distributed, "WORKER_TOKEN", "worker-secret")
     handler.headers = {"X-Worker-Token": "wrong"}
     assert not handler.authorized_worker()
