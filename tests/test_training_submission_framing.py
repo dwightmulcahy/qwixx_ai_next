@@ -20,6 +20,7 @@ def test_training_submission_framing(monkeypatch, body, lengths, transfer, valid
     monkeypatch.setattr(distributed, 'BROWSER_TRAINING_ENABLED', True)
     handler = distributed.Handler.__new__(distributed.Handler)
     handler.path = '/api/submit'
+    handler.client_address = ('192.0.2.5', 1234)
     handler.headers = Message()
     for length in lengths:
         handler.headers['Content-Length'] = length
@@ -32,7 +33,7 @@ def test_training_submission_framing(monkeypatch, body, lengths, transfer, valid
     handler.reply = Mock()
     handler.do_POST()
     if valid:
-        handler.coord.accept.assert_called_once_with({})
+        handler.coord.accept.assert_called_once_with({}, peer='192.0.2.5')
         handler.reply.assert_called_once_with(handler.coord.accept.return_value)
     else:
         handler.coord.accept.assert_not_called()
