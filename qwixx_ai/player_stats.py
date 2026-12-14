@@ -102,7 +102,7 @@ class PlayerStats:
             self.db.commit()
         return {"sent":True}
 
-    def verify_code(self,email,code):
+    def verify_code(self,email,code,*,previous_token=""):
         email=self.normalize_email(email)
         if not isinstance(code,str) or len(code)!=6 or not code.isdigit():
             raise ValueError("Invalid verification code")
@@ -126,6 +126,9 @@ class PlayerStats:
                 player=(pid,name)
             self._prune_expired_auth(now)
             self.db.execute("DELETE FROM auth_codes WHERE email=?",(email,))
+            if previous_token:
+                previous_hash = hashlib.sha256(previous_token.encode()).hexdigest()
+                self.db.execute("DELETE FROM auth_sessions WHERE token_hash=?", (previous_hash,))
             token=secrets.token_urlsafe(32)
             self.db.execute("INSERT INTO auth_sessions VALUES (?,?,?)",(hashlib.sha256(token.encode()).hexdigest(),player[0],now+30*86400))
             self.db.commit()
