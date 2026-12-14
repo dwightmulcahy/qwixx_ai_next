@@ -23,3 +23,12 @@ def test_auth_response_no_store(monkeypatch, path):
     handler.send_response.assert_called_once_with(200)
     handler.send_header.assert_any_call('Cache-Control', 'no-store')
     handler.send_header.assert_any_call('Content-Type', 'application/json')
+    if path == '/api/auth/verify':
+        handler.coord.player_stats.verify_code.assert_called_once_with(None, None, previous_token='test')
+    else:
+        handler.coord.player_stats.logout.assert_called_once_with('test')
+    cookie, = [args[1] for args, _ in handler.send_header.call_args_list if args[0] == 'Set-Cookie']
+    assert 'HttpOnly' in cookie and 'SameSite=Lax' in cookie and 'Path=/' in cookie
+    assert 'Domain=' not in cookie
+    assert ('Max-Age=0' if path.endswith('logout') else 'Max-Age=2592000') in cookie
+    assert b'test' not in handler.wfile.getvalue()
