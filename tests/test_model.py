@@ -78,3 +78,28 @@ def test_checkpoint_rejects_invalid_mappings(tmp_path, payload):
     torch.save(payload, path)
     with pytest.raises(ValueError, match="mapping"):
         load(path)
+
+
+@pytest.mark.parametrize("factory", [network, legacy_network])
+@pytest.mark.parametrize("change", ["missing", "extra", "dtype", "shape", "scalar", "sparse"])
+def test_reject_incompatible_state_before_copy(tmp_path, factory, change, monkeypatch):
+    weights = factory(262).state_dict()
+    key = next(iter(weights))
+    if change == "missing":
+        del weights[key]
+    elif change == "extra":
+        weights["unexpected"] = torch.zeros(1)
+    elif change == "dtype":
+        weights[key] = weights[key].double()
+    elif change == "shape":
+        weights[key] = weights[key].flatten()
+    elif change == "scalar":
+        weights[key] = 0
+    else:
+        weights[key] = weights[key].to_sparse()
+    path = tmp_path / "incompatible.pt"
+    torch.save({"model": weights, "obs_size": 262}, path)
+    monkeypatch.setattr(torch.nn.Module, "load_state_dict",
+                        lambda *args: pytest.fail("invalid weights reached copy"))
+    with pytest.raises(ValueError, match="keys|tensor schema"):
+        load(path)
