@@ -298,3 +298,29 @@ def test_session_survives_restart_and_expired_rows_are_pruned(tmp_path, monkeypa
         assert expired.db.execute("SELECT COUNT(*) FROM auth_sessions").fetchone()[0] == 0
     finally:
         expired.db.close()
+
+
+def test_rotation_only_revokes_presented_session_after_success(tmp_path):
+    store = PlayerStats(tmp_path / "players.sqlite3")
+    email = "rotate@example.com"
+
+    def issue():
+        store.db.execute("INSERT INTO auth_codes VALUES (?,?,?,?,?,?)",
+                         (email, store._verification_digest(email, "123456"), 1e11, 0, 0, None))
+        store.db.commit()
+
+    try:
+        issue()
+        first = store.verify_code(email, "123456")
+        issue()
+        other = store.verify_code(email, "123456")
+        issue()
+        with pytest.raises(ValueError, match="Incorrect"):
+            store.verify_code(email, "123457", previous_token=first["token"])
+        assert store.authenticate(first["token"]) == first["player"]["id"]
+        new = store.verify_code(email, "123456", previous_token=first["token"])
+        assert store.authenticate(first["token"]) is None
+        assert store.authenticate(other["token"]) == store.authenticate(new["token"]) == first["player"]["id"]
+        assert other["token"] != new["token"]
+    finally:
+        store.db.close()

@@ -1234,7 +1234,7 @@ def test_authenticated_http_stats_and_auth_routes(tmp_path, monkeypatch):
     monkeypatch.setattr(
         coord.player_stats,
         "verify_code",
-        lambda email, code: {"token": "session-token", "player": {"id": "player-1", "email": email}},
+        lambda email, code, *, previous_token: {"token": "session-token", "player": {"id": "player-1", "email": email}},
     )
     logged_out = []
     monkeypatch.setattr(coord.player_stats, "logout", lambda token: logged_out.append(token))
@@ -1394,7 +1394,7 @@ def test_runtime_http_branch_matrix(tmp_path, monkeypatch):
         if difficulty == "bogus" else {"difficulty": difficulty, "game_mode": game_mode}
     )
     coord.player_stats.request_code = lambda email, name: {"sent": True, "email": email, "name": name}
-    coord.player_stats.verify_code = lambda email, code: {
+    coord.player_stats.verify_code = lambda email, code, *, previous_token: {
         "token": "verified-token", "player": {"email": email, "name": "Tester"}
     }
     coord.player_stats.logout = lambda token: None
