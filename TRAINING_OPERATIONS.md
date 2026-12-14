@@ -56,7 +56,7 @@ Supported commands: `pause`, `resume`, `checkpoint`, `rollback`. Rollback restor
 
 ## Security
 
-Per-IP throttling is a basic safeguard, not a substitute for authentication. Browser workers cannot send the optional `QWIXX_WORKER_TOKEN`; enabling it prevents normal browser contributions. Keep the application on a trusted LAN or protect it with an authenticated reverse proxy. The API is **not hardened for direct public exposure**.
+Browser training requires a signed-in player. Each ticket belongs to its issuing address and login session. Signing out or changing addresses requires a new job. Each account and address has a limit of 600 training requests per minute. Setting `QWIXX_WORKER_TOKEN` restricts jobs and uploads to API clients with that credential. Keep the application behind an authenticated proxy or on a trusted LAN.
 
 ## Validation
 

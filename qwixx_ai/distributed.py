@@ -150,11 +150,14 @@ class Coordinator:
             token=secrets.token_urlsafe(24);seed=self.rng.randrange(2**31)
             self.pending[token]=(seed,now,peer)
             return {'ticket':token,'seed':seed,'max_moves':1000,'policy_version':self.version}
-    def accept(self,data):
+    def accept(self,data,*,peer=None):
+        if not isinstance(data,dict) or data.keys() != {'ticket','moves'}:raise ValueError('Invalid submission')
         token=data.get('ticket');moves=data.get('moves')
         if not isinstance(token,str) or not isinstance(moves,list) or len(moves)>1000:raise ValueError('Invalid submission')
         with self.lock:
-            item=self.pending.pop(token,None)
+            item=self.pending.get(token)
+            if item and len(item)>2 and item[2]!=peer:raise ValueError('Expired or unknown ticket')
+            self.pending.pop(token,None)
             if item is None or time.time()-item[1]>900:raise ValueError('Expired or unknown ticket')
             seed=item[0]
         game=Game(seed=seed);last=[None]*4;transitions=[]
@@ -419,7 +422,7 @@ function linear(input,layer,relu=false){return layer.b.map((bias,i)=>{let z=bias
 function inference(input){if(policy.architecture==='dueling-v1'){let h=input;for(const layer of policy.trunk)h=linear(h,layer,true);const value=linear(h,policy.value,false)[0],adv=linear(h,policy.advantage,false),mean=adv.reduce((a,b)=>a+b,0)/adv.length;return adv.map(x=>value+x-mean)}let v=input;for(let li=0;li<policy.layers.length;li++)v=linear(v,policy.layers[li],li<policy.layers.length-1);return v;}
 async function runGame(){
  if(!policy||completed%20===0)await refreshPolicy();
- const job=await (await fetch('/api/job')).json();
+ const response=await fetch('/api/job');if(!response.ok)throw Error('Training unavailable. Sign in or check worker permissions.');const job=await response.json();
  let rows=Array.from({length:4},()=>Array.from({length:4},()=>[])),pen=[0,0,0,0],locks=new Set(),whiteLocks=new Set(),active=0,phase=0,marks=0,turn=0,actions=[];
  const rolls=job.rolls;let dice=rolls[0];
  function actor(){return phase===0||phase===4?active:(active+phase)%4}
@@ -521,9 +524,9 @@ class Handler(BaseHTTPRequestHandler):
         """Bound game request bursts independently of authentication and training."""
         return self._rate_limited('game', self.game_limit_per_minute)
 
-    def _rate_limited(self, category, limit):
+    def _rate_limited(self, category, limit, *, principal=None):
         now = time.monotonic()
-        key = (self.client_address[0], category)
+        key = (principal or self.client_address[0], category)
         with self.rate_lock:
             if key not in self.rate_buckets and len(self.rate_buckets) >= self.rate_bucket_capacity:
                 for stale_key, timestamps in list(self.rate_buckets.items()):
@@ -550,7 +553,30 @@ class Handler(BaseHTTPRequestHandler):
         super().end_headers()
     def reply(self,obj,status=200,ctype='application/json'):
         b=(json.dumps(obj) if ctype=='application/json' else obj).encode();self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));ctype_lower=ctype.lower();self.send_header('Content-Security-Policy',content_security_policy(obj)) if ctype_lower.startswith('text/html') else None;self.end_headers();self.wfile.write(b)
-    def authorized_worker(self):return not WORKER_TOKEN or secrets.compare_digest(self.headers.get('X-Worker-Token','').encode(),WORKER_TOKEN.encode())
+    def authorized_worker(self):
+        self.worker_identity = None
+        if WORKER_TOKEN:
+            return secrets.compare_digest(self.headers.get('X-Worker-Token','').encode(),
+                                          WORKER_TOKEN.encode())
+        token = self.auth_token()
+        if not token:
+            return False
+        player = self.coord.player_stats.authenticate(token)
+        if not player:
+            return False
+        self.worker_identity = (player, hashlib.sha256(token.encode()).hexdigest())
+        return True
+
+    def worker_peer(self):
+        identity = getattr(self, 'worker_identity', None)
+        return (self.client_address[0], identity) if identity else self.client_address[0]
+
+    def worker_quota_exceeded(self):
+        identity = getattr(self, 'worker_identity', None)
+        if not identity:
+            return False
+        return self._rate_limited('training-account', 600, principal=identity[0])
+
     def auth_token(self):
         from http.cookies import SimpleCookie
         cookie=SimpleCookie()
@@ -682,7 +708,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not BROWSER_TRAINING_ENABLED:return self.reply({'error':'Browser training disabled'},403)
                 if self.limited(training=True):return self.reply({'error':'Rate limit exceeded'},429)
                 if not self.authorized_worker():return self.reply({'error':'Unauthorized worker'},403)
-                try:job=self.coord.ticket(self.client_address[0])
+                if self.worker_quota_exceeded():return self.reply({'error':'Rate limit exceeded'},429)
+                try:job=self.coord.ticket(self.worker_peer())
                 except ValueError:return self.reply({'error':'Training ticket capacity exhausted; retry shortly'},503)
                 job['rolls']=rolls_for(job['seed']);return self.reply(job)
             self.send_error(404)
@@ -807,8 +834,9 @@ class Handler(BaseHTTPRequestHandler):
         if not BROWSER_TRAINING_ENABLED:return self.reply({'error':'Browser training disabled'},403)
         if self.limited(training=True):return self.reply({'error':'Rate limit exceeded'},429)
         if not self.authorized_worker():return self.reply({'error':'Unauthorized worker'},403)
+        if self.worker_quota_exceeded():return self.reply({'error':'Rate limit exceeded'},429)
         try:
-            data=self.read_json_body(max_bytes=MAX_BODY);result=self.coord.accept(data);self.reply(result)
+            data=self.read_json_body(max_bytes=MAX_BODY);result=self.coord.accept(data,peer=self.worker_peer());self.reply(result)
         except (ValueError,json.JSONDecodeError) as e:self.reply({'error':str(e)},400)
     def log_message(self,fmt,*args):
         if os.getenv('QWIXX_HTTP_LOG'):super().log_message(fmt,*args)
