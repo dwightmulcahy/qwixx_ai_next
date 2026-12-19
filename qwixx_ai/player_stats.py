@@ -57,7 +57,8 @@ class PlayerStats:
         if not isinstance(email,str):
             raise ValueError("Invalid email")
         email=email.strip().lower()
-        if len(email)>254 or "@" not in email or any(c.isspace() for c in email):
+        if (len(email)>254 or email.count("@") != 1
+                or any(c.isspace() or ord(c)<32 or ord(c)==127 or c in ',;<>"()\\\\' for c in email)):
             raise ValueError("Invalid email")
         local,domain=email.rsplit("@",1)
         if not local or "." not in domain or domain.startswith(".") or domain.endswith("."):
@@ -105,7 +106,7 @@ class PlayerStats:
 
     def verify_code(self,email,code,*,previous_token=""):
         email=self.normalize_email(email)
-        if not isinstance(code,str) or len(code)!=6 or not code.isdigit():
+        if not isinstance(code,str) or len(code)!=6 or not code.isascii() or not code.isdigit():
             raise ValueError("Invalid verification code")
         now=time.time()
         with self.lock:
