@@ -324,3 +324,39 @@ def test_rotation_only_revokes_presented_session_after_success(tmp_path):
         assert other["token"] != new["token"]
     finally:
         store.db.close()
+
+
+@pytest.mark.parametrize("email", [
+    "first@example.com,second@example.com",
+    "first@example.com;second@example.com",
+    "first@@example.com",
+    "first\x00@example.com",
+    "first\x7f@example.com",
+    "<first@example.com>",
+])
+def test_verification_rejects_non_single_mailbox(tmp_path, monkeypatch, email):
+    _configure_shared_smtp(monkeypatch)
+    store = PlayerStats(tmp_path / "invalid-email.sqlite3")
+    try:
+        with patch("qwixx_ai.player_stats.smtplib.SMTP") as smtp:
+            with pytest.raises(ValueError, match="Invalid email"):
+                store.request_code(email)
+            smtp.assert_not_called()
+        assert store.db.execute("SELECT COUNT(*) FROM auth_codes").fetchone()[0] == 0
+    finally:
+        store.db.close()
+
+
+def test_verification_rejects_non_ascii_digits_without_consuming_attempt(tmp_path):
+    store = PlayerStats(tmp_path / "invalid-code.sqlite3")
+    try:
+        email = "player@example.com"
+        store.db.execute("INSERT INTO auth_codes VALUES (?,?,?,?,?,?)",
+                         (email, store._verification_digest(email, "123456"), 1e11, 0, 0, None))
+        store.db.commit()
+        with pytest.raises(ValueError, match="Invalid verification code"):
+            store.verify_code(email, "１２３４５６")
+        assert store.db.execute("SELECT attempts FROM auth_codes").fetchone()[0] == 0
+        assert store.verify_code(email, "123456")["token"]
+    finally:
+        store.db.close()
