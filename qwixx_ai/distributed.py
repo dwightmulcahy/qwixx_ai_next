@@ -47,7 +47,7 @@ PUBLIC_ORIGIN=public_origin(os.getenv('QWIXX_PUBLIC_ORIGIN', DEFAULT_PUBLIC_ORIG
 def secure_cookies():
     """Only trust server settings, including explicitly configured TLS termination."""
     return (os.getenv('QWIXX_COOKIE_SECURE','false').lower()=='true'
-            or os.getenv('QWIXX_PUBLIC_ORIGIN', '').startswith('https://'))
+            or PUBLIC_ORIGIN.startswith('https://'))
 
 
 MAX_BODY=350_000

@@ -34,3 +34,18 @@ def test_public_origin_ignores_request_host(monkeypatch):
         finally:
             server.shutdown()
             thread.join(timeout=5)
+
+
+@pytest.mark.parametrize("origin,override,expected", [
+    (distributed.DEFAULT_PUBLIC_ORIGIN, None, True),
+    ("https://games.example.org", "false", True),
+    ("http://localhost:8765", None, False),
+    ("http://localhost:8765", "true", True),
+])
+def test_secure_cookies_follow_effective_origin(monkeypatch, origin, override, expected):
+    monkeypatch.delenv("QWIXX_PUBLIC_ORIGIN", raising=False)
+    monkeypatch.delenv("QWIXX_COOKIE_SECURE", raising=False)
+    monkeypatch.setattr(distributed, "PUBLIC_ORIGIN", origin)
+    if override is not None:
+        monkeypatch.setenv("QWIXX_COOKIE_SECURE", override)
+    assert distributed.secure_cookies() is expected
