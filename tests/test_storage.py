@@ -41,3 +41,26 @@ def test_refuse_hardlinks(tmp_path):
     private_database(":memory:").close()
     with pytest.raises(FileNotFoundError):
         private_database(tmp_path / "absent" / "db")
+
+
+@pytest.mark.parametrize("suffix", ["", "-wal", "-shm", "-journal"])
+def test_refuse_foreign_owned_database_before_chmod(tmp_path, monkeypatch, suffix):
+    path = tmp_path / "players"
+    path.touch(mode=0o600)
+    target = tmp_path / ("players" + suffix)
+    target.touch()
+    target.chmod(0o644)
+    real_fstat = os.fstat
+    from types import SimpleNamespace
+
+    def foreign_fstat(fd):
+        info = real_fstat(fd)
+        if info.st_ino == target.stat().st_ino:
+            return SimpleNamespace(st_mode=info.st_mode, st_nlink=info.st_nlink,
+                                   st_uid=os.geteuid() + 1)
+        return info
+
+    monkeypatch.setattr(os, "fstat", foreign_fstat)
+    with pytest.raises(ValueError, match="owned by the service user"):
+        private_database(path)
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
