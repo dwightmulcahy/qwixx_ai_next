@@ -158,10 +158,17 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           cache-from: type=gha,scope=container-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=container-${{ matrix.arch }}
-      - name: Verify runtime base supports amd64 and arm64
+      - name: Verify pinned builder and runtime bases support amd64 and arm64
         run: |
-          docker buildx imagetools inspect --raw cgr.dev/chainguard/python:latest |
-            jq -e '[.manifests[]?.platform | select(.os == "linux" and (.architecture == "amd64" or .architecture == "arm64")) | .architecture] | unique | length == 2'
+          set -euo pipefail
+          for stage in builder runtime; do
+            base_image=$(awk -v stage="$stage" '$1 == "FROM" && $3 == "AS" && $4 == stage {print $2}' Dockerfile)
+            [[ "$base_image" =~ ^cgr\.dev/chainguard/python:[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]]
+            docker buildx imagetools inspect --raw "$base_image" |
+              jq -e '[.manifests[]?.platform | select(.os == "linux") | .architecture] |
+                (map(select(. == "amd64")) | length) == 1 and
+                (map(select(. == "arm64")) | length) == 1'
+          done
       - name: Run and verify container APIs (inference-only)
         run: |
           set -euo pipefail

@@ -1,7 +1,7 @@
 # Use the same glibc-based Wolfi Python distribution for build and runtime.
 # The minimal runtime excludes Debian's vulnerable util-linux, systemd, ncurses,
 # and apt tooling instead of suppressing their Trivy findings.
-FROM cgr.dev/chainguard/python:latest-dev AS builder
+FROM cgr.dev/chainguard/python:latest-dev@sha256:db6cb493d69285a0f262ada9c15f64374b82ccd9506752384dd5a74c8b704abe AS builder
 USER root
 WORKDIR /build
 COPY pyproject.toml README.md ./
@@ -15,10 +15,9 @@ RUN /opt/venv/bin/python -m pip install --no-cache-dir --no-deps . && \
     /opt/venv/bin/python -m pip check && \
     /opt/venv/bin/python -m pip uninstall -y pip setuptools wheel
 
-# Refresh the Wolfi runtime base on each CI build to include upstream security fixes.
-# Never bake in an older vulnerable digest; the final image still undergoes
-# mandatory HIGH/CRITICAL Trivy scans on amd64 and arm64, including unfixed CVEs.
-FROM cgr.dev/chainguard/python:latest AS runtime
+# Dependabot proposes new multi-platform pins. CI must scan the resulting
+# images for HIGH/CRITICAL findings on both architectures, including unfixed CVEs.
+FROM cgr.dev/chainguard/python:latest@sha256:7eb1dd3d8c89dddc1d6076cd6e200ee8b25dcbc2e4090ba02845f70f0bb39c5a AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app \
     OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 PATH=/opt/venv/bin:$PATH
 ARG QWIXX_GIT_VERSION=dev
