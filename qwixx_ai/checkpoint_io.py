@@ -29,6 +29,7 @@ def read_checkpoint(path):
     remaining = 4096
     tensors = 0
     elements = 0
+    tensor_bytes = 0
     while pending:
         item = pending.pop()
         if isinstance(item, (dict, list, tuple)):
@@ -39,10 +40,13 @@ def read_checkpoint(path):
         elif isinstance(item, torch.Tensor):
             tensors += 1
             elements += item.numel()
+            tensor_bytes += item.numel() * item.element_size()
             if (tensors > 256 or elements > MAX_BYTES // 4 or item.ndim > 4
-                    or any(dim > 65536 for dim in item.shape)):
+                    or tensor_bytes > MAX_BYTES or any(dim > 65536 for dim in item.shape)):
                 raise ValueError("Checkpoint tensor schema exceeds limits")
-            if item.layout == torch.strided and not torch.isfinite(item).all().item():
+            if item.layout != torch.strided:
+                raise ValueError("Unsupported checkpoint tensor layout")
+            if not torch.isfinite(item).all().item():
                 raise ValueError("Checkpoint contains non-finite model parameters")
         elif isinstance(item, float) and not math.isfinite(item):
             raise ValueError("Non-finite checkpoint metadata")
