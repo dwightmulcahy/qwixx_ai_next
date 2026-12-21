@@ -21,6 +21,8 @@ def private_database(path):
                 info = os.fstat(fd)
                 if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                     raise ValueError("Expected a private regular database file")
+                if hasattr(os, "geteuid") and info.st_uid != os.geteuid():
+                    raise ValueError("Database file must be owned by the service user")
                 if hasattr(os, "fchmod") and stat.S_IMODE(info.st_mode) != 0o600:
                     os.fchmod(fd, 0o600)
             finally:
