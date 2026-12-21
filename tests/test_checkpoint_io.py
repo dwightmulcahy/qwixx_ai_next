@@ -50,3 +50,22 @@ def test_correction_size_checked_before_allocation(tmp_path):
         corrected_policy(base, head)
     torch.save({"obs_size": 8, "model": Correction(8).state_dict()}, head)
     assert callable(corrected_policy(base, head))
+
+
+def test_checkpoint_rejects_sparse_tensor(tmp_path):
+    path = tmp_path / "sparse.pt"
+    value = torch.sparse_coo_tensor([[0]], [1.0], (2,))
+    torch.save({"state": value}, path)
+    with pytest.raises(ValueError, match="tensor layout"):
+        io.read_checkpoint(path)
+
+
+def test_checkpoint_bounds_logical_tensor_bytes(tmp_path, monkeypatch):
+    path = tmp_path / "state.pt"
+    torch.save({"state": torch.zeros(1)}, path)
+    # Expanded views can have tiny backing storage but large logical size.
+    value = torch.zeros(1, dtype=torch.float64).expand(2048)
+    monkeypatch.setattr(io, "MAX_BYTES", 8192)
+    monkeypatch.setattr(torch, "load", lambda *args, **kwargs: {"state": value})
+    with pytest.raises(ValueError, match="tensor schema"):
+        io.read_checkpoint(path)

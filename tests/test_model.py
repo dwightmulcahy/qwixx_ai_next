@@ -101,5 +101,6 @@ def test_reject_incompatible_state_before_copy(tmp_path, factory, change, monkey
     torch.save({"model": weights, "obs_size": 262}, path)
     monkeypatch.setattr(torch.nn.Module, "load_state_dict",
                         lambda *args: pytest.fail("invalid weights reached copy"))
-    with pytest.raises(ValueError, match="keys|tensor schema"):
+    error = "Unsupported checkpoint tensor layout" if change == "sparse" else "keys|tensor schema"
+    with pytest.raises(ValueError, match=error):
         load(path)
