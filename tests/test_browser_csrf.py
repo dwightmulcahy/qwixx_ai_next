@@ -67,3 +67,23 @@ def test_cookie_requires_browser_source(monkeypatch, headers, allowed):
     handler.headers['Origin'] = 'https://good.example'
     handler.headers['Origin'] = 'https://evil.example'
     assert not handler.browser_post_allowed()
+
+
+@pytest.mark.parametrize('headers', [
+    {'Sec-Fetch-Site': 'cross-site'},
+    {'Sec-Fetch-Site': 'same-site'},
+    {'Origin': 'https://evil.example'},
+    {'Referer': 'https://evil.example/'},
+    {'Cookie': 'qwixx_auth=example'},
+])
+def test_training_ticket_get_rejects_cross_origin_before_allocation(headers):
+    handler = distributed.Handler.__new__(distributed.Handler)
+    handler.path = '/api/job'
+    handler.headers = Message()
+    for key, value in headers.items():
+        handler.headers[key] = value
+    handler.coord = Mock()
+    handler.reply = Mock()
+    handler.do_GET()
+    handler.reply.assert_called_once_with({'error':'Cross-origin request forbidden'},403)
+    assert not handler.coord.mock_calls
