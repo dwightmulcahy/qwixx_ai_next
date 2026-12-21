@@ -749,6 +749,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(self.coord.player_stats.stats(pid,query.get('difficulty',[None])[0]))
             if self.path=='/api/policy':return self.reply(self.coord.policy_export())
             if self.path=='/api/job':
+                # Ticket allocation mutates server state even though it uses GET.
+                if not self.browser_post_allowed():
+                    return self.reply({'error':'Cross-origin request forbidden'},403)
                 if not BROWSER_TRAINING_ENABLED:return self.reply({'error':'Browser training disabled'},403)
                 if self.limited(training=True):return self.reply({'error':'Rate limit exceeded'},429)
                 if not self.authorized_worker():return self.reply({'error':'Unauthorized worker'},403)
