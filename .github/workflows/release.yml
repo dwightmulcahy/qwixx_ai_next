@@ -46,6 +46,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Verify tag is on main
         id: verify
@@ -243,13 +244,17 @@ jobs:
           PUBLISH_LATEST: ${{ steps.latest.outputs.publish_latest }}
         run: |
           set -euo pipefail
-          printf '%s' "$TOKEN" | skopeo login --username "$USERNAME" --password-stdin docker.io
+          auth_dir=$(mktemp -d)
+          trap 'rm -rf -- "$auth_dir"' EXIT
+          auth_file="$auth_dir/auth.json"
+          printf '%s' "$TOKEN" | skopeo login --authfile "$auth_file" --username "$USERNAME" --password-stdin docker.io
+          unset TOKEN
           tags=("${VERSION#v}")
           if [[ "$PUBLISH_MAJOR" == true ]]; then tags+=("$MAJOR"); fi
           if [[ "$PUBLISH_MINOR" == true ]]; then tags+=("$MAJOR.$MINOR"); fi
           if [[ "$PUBLISH_LATEST" == true ]]; then tags+=(latest); fi
           for tag in "${tags[@]}"; do
-            skopeo copy --all --preserve-digests --src-tls-verify=false "docker://localhost:5000/qwixx-ai@$DIGEST" "docker://docker.io/$USERNAME/qwixx-ai:$tag"
+            skopeo copy --authfile "$auth_file" --all --preserve-digests --src-tls-verify=false "docker://localhost:5000/qwixx-ai@$DIGEST" "docker://docker.io/$USERNAME/qwixx-ai:$tag"
           done
 
       - name: Create or update GitHub Release with grouped changelog
