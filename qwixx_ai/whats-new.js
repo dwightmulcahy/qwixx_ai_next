@@ -14,10 +14,35 @@
 
   function vkey(v) { return String(v || "").replace(/^v/, "").split("-")[0].split(".").map(function (n) { return parseInt(n, 10) || 0; }); }
   function older(a, b) { var x = vkey(a), y = vkey(b); for (var i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; }
-  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  // Changelog fields are data, not markup. Keep all links on GitHub and only
+  // accept an owner/repository slug, not an arbitrary URL or path.
+  function repository(value) {
+    return typeof value === "string" && /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(value) &&
+      !/\/(?:\.|\.\.)$/.test(value) ? value : "";
+  }
+  function element(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = String(text);
+    return el;
+  }
+  function link(path, text) {
+    var a = element("a", "", text);
+    a.href = "https://github.com/" + path;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return a;
+  }
   function item(text, repo) {
-    var t = esc(text);
-    return repo ? t.replace(/\(#(\d+)\)/g, function (m, n) { return '(<a href="https://github.com/' + esc(repo) + '/pull/' + n + '" target="_blank" rel="noopener">#' + n + "</a>)"; }) : t;
+    var li = element("li"), value = String(text == null ? "" : text);
+    if (!repo) { li.textContent = value; return li; }
+    var pattern = /\(#(\d+)\)/g, match, end = 0;
+    while ((match = pattern.exec(value)) !== null) {
+      li.append(value.slice(end, match.index) + "(", link(repo + "/pull/" + match[1], "#" + match[1]), ")");
+      end = pattern.lastIndex;
+    }
+    li.append(value.slice(end));
+    return li;
   }
   var WN_CSS =
       "#wn-dlg{position:fixed;inset:0;margin:auto;height:fit-content;box-sizing:border-box;color-scheme:light dark;width:min(640px,calc(100vw - 24px));max-height:80vh;padding:18px 20px;border:1px solid var(--wn-line,#8884);border-radius:12px;background:var(--wn-bg,Canvas);color:var(--wn-text,CanvasText);font:14px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;box-shadow:0 10px 40px #0005}" +
@@ -47,26 +72,47 @@
       dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
       document.body.appendChild(dlg);
     }
-    var repo = (data && data.repository) || "";
+    var repo = repository(data && data.repository);
     var all = ((data && data.releases) || []).filter(function (r) { return !since || older(since, r.version); });
     // releases with only internal changes are listed in one line at the end
     var rels = all.filter(function (r) { return (r.sections || []).length; });
     var quiet = all.filter(function (r) { return !(r.sections || []).length; });
     if (!since) { rels = rels.slice(0, 5); quiet = []; }
-    var body = !data ? '<p class="wn-none">Release notes aren\'t included in this build.</p>' : rels.map(function (r) {
-      var secs = (r.sections || []).map(function (s) {
-        return '<h4 class="' + (s.type === "breaking" ? "wn-break" : "") + '">' + esc(s.title) + "</h4><ul>" +
-          s.items.map(function (i) { return "<li>" + item(i.text, repo) + "</li>"; }).join("") + "</ul>";
-      }).join("") || '<p class="wn-none">No user-facing changes.</p>';
-      return '<div class="wn-rel"><h3>v' + esc(r.version) + (r.date ? "<span>" + esc(r.date) + "</span>" : "") + "</h3>" + secs +
-        (r.internal ? '<div class="wn-int">+ ' + r.internal + " internal change" + (r.internal === 1 ? "" : "s") + " (build, tests, docs)</div>" : "") + "</div>";
-    }).join("") + (quiet.length ? '<p class="wn-int">Also ' + quiet.map(function (r) { return "v" + esc(r.version); }).join(", ") +
-      ": internal changes only (build, tests, docs).</p>" : "") || '<p class="wn-none">No release notes yet.</p>';
-    dlg.innerHTML = '<div class="wn-hd"><b id="wn-title">' + (since ? "What's new since v" + esc(String(since).replace(/^v/, "")) : "What's new") +
-      '</b><button class="wn-x" aria-label="Close">✕</button></div><div class="wn-body">' + body + '</div><div class="wn-ft">' +
-      (repo ? '<a href="https://github.com/' + esc(repo) + '/releases" target="_blank" rel="noopener">All releases on GitHub</a>' : "") +
-      '<span class="wn-sp"></span><button class="wn-ok">Got it</button></div>';
-    dlg.querySelector(".wn-x").onclick = dlg.querySelector(".wn-ok").onclick = function () { dlg.close(); };
+
+    var heading = element("div", "wn-hd");
+    var title = element("b", "", since ? "What's new since v" + String(since).replace(/^v/, "") : "What's new");
+    title.id = "wn-title";
+    var close = element("button", "wn-x", "✕");
+    close.type = "button";
+    close.setAttribute("aria-label", "Close");
+    heading.append(title, close);
+
+    var body = element("div", "wn-body");
+    rels.forEach(function (r) {
+      var release = element("div", "wn-rel");
+      var version = element("h3", "", "v" + r.version);
+      if (r.date) version.append(element("span", "", r.date));
+      release.append(version);
+      (r.sections || []).forEach(function (s) {
+        var list = element("ul");
+        s.items.forEach(function (i) { list.append(item(i.text, repo)); });
+        release.append(element("h4", s.type === "breaking" ? "wn-break" : "", s.title), list);
+      });
+      if (r.internal) release.append(element("div", "wn-int",
+        "+ " + r.internal + " internal change" + (r.internal === 1 ? "" : "s") + " (build, tests, docs)"));
+      body.append(release);
+    });
+    if (quiet.length) body.append(element("p", "wn-int", "Also " + quiet.map(function (r) { return "v" + r.version; }).join(", ") +
+      ": internal changes only (build, tests, docs)."));
+    if (!body.childNodes.length) body.append(element("p", "wn-none", data ? "No release notes yet." : "Release notes aren't included in this build."));
+
+    var footer = element("div", "wn-ft");
+    if (repo) footer.append(link(repo + "/releases", "All releases on GitHub"));
+    var ok = element("button", "wn-ok", "Got it");
+    ok.type = "button";
+    footer.append(element("span", "wn-sp"), ok);
+    close.onclick = ok.onclick = function () { dlg.close(); };
+    dlg.replaceChildren(heading, body, footer);
     if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
   }
   function start() {
