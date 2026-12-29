@@ -341,6 +341,7 @@ setHtml(panel,'<h2>Top 10 · Registered Players</h2><p>Loading rankings…</p>')
   const data=await response.json();
   const metric=[
    {key:'highest_score',label:'Highest single-game score',field:'highest_score',icon:'🎯',format:p=>p.highest_score+' pts',meta:p=>p.games+' games · '+p.wins+' wins'},
+   {key:'highest_row_score',label:'Highest row score',field:'highest_row_score',icon:'🎲',format:p=>p.highest_row_score+' pts',meta:p=>p.games+' games · '+p.wins+' wins'},
    {key:'win_rate',label:'Best win rate',field:'win_rate',icon:'🔥',format:p=>p.win_rate+'%',meta:p=>p.games+' games · '+p.wins+' wins'},
    {key:'average_place',label:'Best average place',field:'average_place',icon:'🏁',format:p=>p.average_place+' avg place',meta:p=>p.games+' games · '+p.win_rate+'% win rate'},
    {key:'average_score',label:'Best average score',field:'average_score',icon:'📈',format:p=>p.average_score+' avg',meta:p=>p.games+' games · high '+p.highest_score},
@@ -359,7 +360,7 @@ setHtml(panel,'<h2>Top 10 · Registered Players</h2><p>Loading rankings…</p>')
   }).join('');
 const leaderboardTitle=difficulty==='challenge_champion'?'⚔️ Challenge the Champion':'🏆 Top 10 · '+difficulty.charAt(0).toUpperCase()+difficulty.slice(1)+' AI';
 const leaderboardNote=difficulty==='challenge_champion'?'True 1-on-1 games against the Champion AI. These results are tracked separately from normal four-player Champion games.':'Each AI difficulty has its own rankings; results never mix across difficulty levels.';
-setHtml(panel,'<h2>'+escapeHtml(leaderboardTitle)+'</h2><p class="hint">'+escapeHtml(leaderboardNote)+' Only completed games played while signed in count. Rankings show public display names, never email addresses. Average score, average place, and win rate require at least '+data.minimum_games_for_rates+' games.</p>'+picker+'<p class="hint">'+data.registered_players+' registered players with results</p><div class="leaderboard-grid">'+tables+'</div>');
+setHtml(panel,'<h2>'+escapeHtml(leaderboardTitle)+'</h2><p class="hint">'+escapeHtml(leaderboardNote)+' Only completed games played while signed in count. Rankings show public display names, never email addresses. Average score, average place, and win rate require at least '+data.minimum_games_for_rates+' games. Row scores are tracked only for games saved after row score tracking was added.</p>'+picker+'<p class="hint">'+data.registered_players+' registered players with results</p><div class="leaderboard-grid">'+tables+'</div>');
  }catch(e){setHtml(panel,'<h2>Top 10</h2><p role="alert">'+escapeHtml(e.message)+'</p><button type="button" data-action="show-leaderboard">Retry</button>');}
 }
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}

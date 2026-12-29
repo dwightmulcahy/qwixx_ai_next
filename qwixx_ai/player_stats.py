@@ -26,6 +26,7 @@ class PlayerStats:
             score INTEGER NOT NULL, penalties INTEGER NOT NULL, turns INTEGER NOT NULL,
             scores TEXT NOT NULL, ai_names TEXT, result TEXT NOT NULL, place INTEGER NOT NULL, created REAL NOT NULL,
             game_mode TEXT NOT NULL DEFAULT 'standard',
+            highest_row_score INTEGER CHECK(highest_row_score BETWEEN 0 AND 78),
             FOREIGN KEY(player_id) REFERENCES players(id))""")
         self.db.execute("CREATE TABLE IF NOT EXISTS auth_codes (email TEXT PRIMARY KEY, digest TEXT NOT NULL, expires REAL NOT NULL, attempts INTEGER NOT NULL, sent REAL NOT NULL, name TEXT)")
         self.db.execute("CREATE TABLE IF NOT EXISTS auth_sessions (token_hash TEXT PRIMARY KEY, player_id TEXT NOT NULL, expires REAL NOT NULL)")
@@ -35,6 +36,9 @@ class PlayerStats:
         if "place" not in result_columns:self.db.execute("ALTER TABLE results ADD COLUMN place INTEGER")
         if "ai_names" not in result_columns:self.db.execute("ALTER TABLE results ADD COLUMN ai_names TEXT")
         if "game_mode" not in result_columns:self.db.execute("ALTER TABLE results ADD COLUMN game_mode TEXT NOT NULL DEFAULT 'standard'")
+        if "highest_row_score" not in result_columns:
+            # Legacy totals cannot reveal the individual row scores.
+            self.db.execute("ALTER TABLE results ADD COLUMN highest_row_score INTEGER CHECK(highest_row_score BETWEEN 0 AND 78)")
         for session_id,scores_json in self.db.execute("SELECT session_id,scores FROM results WHERE place IS NULL").fetchall():
             try:
                 scores=json.loads(scores_json)
@@ -196,11 +200,12 @@ class PlayerStats:
         names = list(ai_names) if ai_names is not None else canonical
         if sorted(names) != sorted(canonical):
             raise ValueError("Invalid AI seating")
+        highest_row_score = max(game.boards[0].row_scores(game.locks))
         with self.lock:
             cursor = self.db.execute(
-                "INSERT OR IGNORE INTO results (session_id,player_id,difficulty,score,penalties,turns,scores,ai_names,result,place,created,game_mode) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR IGNORE INTO results (session_id,player_id,difficulty,score,penalties,turns,scores,ai_names,result,place,created,game_mode,highest_row_score) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (session_id, player_id, difficulty, scores[0], game.boards[0].penalties,
-                 game.turn + 1, json.dumps(scores), json.dumps(names), result, place, time.time(), game_mode))
+                 game.turn + 1, json.dumps(scores), json.dumps(names), result, place, time.time(), game_mode, highest_row_score))
             self.db.commit()
             return cursor.rowcount == 1
 
@@ -355,7 +360,8 @@ class PlayerStats:
                 "SUM(CASE WHEN r.result='win' THEN 1 ELSE 0 END) AS wins, "
                 "SUM(CASE WHEN r.result='tie' THEN 1 ELSE 0 END) AS ties, "
                 "MAX(r.score) AS highest_score, ROUND(AVG(r.score),1) AS average_score, "
-                "SUM(r.score) AS total_points, ROUND(AVG(r.place),2) AS average_place "
+                "SUM(r.score) AS total_points, ROUND(AVG(r.place),2) AS average_place, "
+                "MAX(r.highest_row_score) AS highest_row_score "
                 "FROM results r JOIN players p ON p.id=r.player_id "
                 "WHERE p.email IS NOT NULL " + condition + " GROUP BY p.id, p.name", params
             ).fetchall()
@@ -370,11 +376,12 @@ class PlayerStats:
             streaks[player_id] = max(streaks.get(player_id, 0), current[player_id])
         players = [dict(name=row[1], games=row[2], wins=row[3], ties=row[4],
                         highest_score=row[5], average_score=row[6], total_points=row[7],
-                        average_place=row[8], longest_win_streak=streaks.get(row[0], 0),
+                        average_place=row[8], highest_row_score=row[9], longest_win_streak=streaks.get(row[0], 0),
                         win_rate=round(100*row[3]/row[2], 1)) for row in rows]
         metrics = {
             "most_wins": ("wins", "games", "highest_score"),
             "highest_score": ("highest_score", "wins", "games"),
+            "highest_row_score": ("highest_row_score", "wins", "games"),
             "total_points": ("total_points", "wins", "games"),
             "average_score": ("average_score", "wins", "games"),
             "average_place": ("average_place", "wins", "games"),
@@ -386,6 +393,8 @@ class PlayerStats:
         rankings = {}
         for name, keys in metrics.items():
             eligible = [p for p in players if p["games"] >= 5] if name in ("win_rate", "average_score", "average_place") else players
+            if name == "highest_row_score":
+                eligible = [p for p in eligible if p["highest_row_score"] is not None]
             if name == "average_place":
                 ordered = sorted(eligible, key=lambda p: (p["average_place"],-p["wins"],-p["games"],p["name"].casefold()))
             else:
