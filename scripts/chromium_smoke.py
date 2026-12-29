@@ -584,6 +584,7 @@ def main():
                         """() => {
                             state.done = true;
                             state.scores = [84,78,59,53];
+                            state.boards.forEach(board => board.penalties = 0);
                             gameOverShown = false;
                             showGameOver();
                         }"""
@@ -593,12 +594,14 @@ def main():
                     assert "dWiGhT wins!" in game_over.inner_text()
                     assert "dWiGhT: 84" in game_over.inner_text()
                     assert "You wins!" not in game_over.inner_text()
+                    assert game_over.locator(".game-end-reason").count() == 0
                     game_over.get_by_role("button", name="View final scorecards").click()
                     assert game_over.count() == 0
 
                     page.evaluate(
                         """() => {
                             state.scores = [84,84,59,53];
+                            state.boards[2].penalties = 4;
                             gameOverShown = false;
                             showGameOver();
                         }"""
@@ -606,6 +609,26 @@ def main():
                     game_over.wait_for(state="visible", timeout=5000)
                     second_player = page.evaluate("playerNames[1]")
                     assert f"dWiGhT and {second_player} tie for 1st!" in game_over.inner_text()
+                    culprit = page.evaluate("playerNames[2]")
+                    assert game_over.locator(".game-end-reason").inner_text() == (
+                        f"Game ended: {culprit} reached 4 missed throws (−20 points)."
+                    )
+                    game_over.get_by_role("button", name="View final scorecards").click()
+
+                    page.evaluate(
+                        """() => {
+                            state.scores = [50,84,59,53];
+                            state.boards[2].penalties = 0;
+                            state.boards[0].penalties = 4;
+                            gameOverShown = false;
+                            showGameOver();
+                        }"""
+                    )
+                    game_over.wait_for(state="visible", timeout=5000)
+                    assert f"{second_player} wins!" in game_over.inner_text()
+                    assert game_over.locator(".game-end-reason").inner_text() == (
+                        "Game ended: dWiGhT reached 4 missed throws (−20 points)."
+                    )
                     game_over.get_by_role("button", name="View final scorecards").click()
 
                     # Guest mode intentionally hides the authenticated identity.
@@ -613,12 +636,17 @@ def main():
                         """() => {
                             setPlayMode('guest');
                             state.scores = [84,78,59,53];
+                            state.boards[2].penalties = 0;
+                            state.boards[0].penalties = 4;
                             gameOverShown = false;
                             showGameOver();
                         }"""
                     )
                     game_over.wait_for(state="visible", timeout=5000)
                     assert "Guest wins!" in game_over.inner_text()
+                    assert game_over.locator(".game-end-reason").inner_text() == (
+                        "Game ended: Guest reached 4 missed throws (−20 points)."
+                    )
                     assert "dWiGhT" not in game_over.inner_text()
                     game_over.get_by_role("button", name="View final scorecards").click()
                     # This smoke session started as Guest and has no real auth cookie; restore that

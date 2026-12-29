@@ -554,6 +554,14 @@ assert.equal(vm.runInContext("humanDialogName()",context),"Guest");
 assert.equal(vm.runInContext("dialogPlayerName(0)",context),"Guest");
 vm.runInContext("setPlayMode('registered')",context);
 
+// The end reason is based on the final scorecards, independently of the winner.
+assert.equal(vm.runInContext("gameEndReason()",context),"");
+vm.runInContext("state.boards[0].penalties=4",context);
+assert.equal(vm.runInContext("gameEndReason()",context),"dWiGhT reached 4 missed throws (−20 points).");
+vm.runInContext("state.boards[2].penalties=4",context);
+assert.equal(vm.runInContext("gameEndReason()",context),"dWiGhT and AI-Dicey McDiceface reached 4 missed throws (−20 points each).");
+vm.runInContext("state.boards[0].penalties=0;state.boards[2].penalties=0",context);
+
 vm.runInContext("state.done=true;state.locks=['red','yellow','blue'];state.boards[0].rows[2]=[12,11,10,9,8];state.boards[1].rows[2]=[12,11,10,9,8,7,6,5];state.boards[2].rows[2]=[12,11,10,9,8,7,6,5,4];state.boards[3].rows[2]=[12,11,10,9,8,7];render()",context);
 const ended=el("boards").innerHTML;
 assert.match(ended,/Game complete/);
