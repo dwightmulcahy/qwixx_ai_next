@@ -22,6 +22,15 @@ def test_page_includes_dialog_only_with_bundled_notes(tmp_path):
     assert '<button type="button" class="build-info-trigger" data-whats-new hidden>' in HTML
 
 
+def test_whats_new_uses_dom_nodes_without_html_parser_or_policy():
+    script = distributed.WHATS_NEW_JS.read_text(encoding="utf-8")
+    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "createContextualFragment",
+                 "parseFromString", "document.write", "createPolicy", "setHTMLUnsafe"):
+        assert sink not in script
+    assert "textContent" in script
+    assert "replaceChildren" in script
+
+
 @pytest.fixture
 def server(tmp_path, monkeypatch):
     monkeypatch.setattr(distributed, "ROOT", tmp_path)

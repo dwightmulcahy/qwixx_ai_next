@@ -1,5 +1,7 @@
 """Launch the real Qwixx server and verify browser rendering with Chromium."""
+import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -65,12 +67,119 @@ def verify_public_page(browser):
         context.close()
 
 
+# The packaged release includes this document; CI normally has no changelog.
+# Exercise the actual server route with strings that must never become markup.
+XSS_TEXT = '<img id="wn-xss" src=x onerror="window.wnXss=1"><script>window.wnXss=1</script>'
+NOTES = {
+    "current": "2.1.0",
+    "repository": "dwightmulcahy/qwixx_ai_next",
+    "releases": [
+        {"version": "2.1.0" + XSS_TEXT, "date": XSS_TEXT, "internal": 1, "sections": [
+            {"type": "breaking", "title": XSS_TEXT, "items": [
+                {"text": "Fixed dialog (#151) & " + XSS_TEXT + " (#152)"},
+            ]},
+        ]},
+        {"version": "2.0.0", "internal": 2, "sections": []},
+        {"version": "1.0.0", "internal": XSS_TEXT, "sections": [
+            {"type": "fix", "title": "Bug fixes", "items": [{"text": "Old fix"}]},
+        ]},
+    ],
+}
+
+
+def assert_safe_notes(page, dialog):
+    assert dialog.locator("img, script, iframe, [onerror], [onclick]").count() == 0
+    assert page.evaluate("window.wnXss === undefined")
+    assert XSS_TEXT in dialog.locator("h3").first.inner_text()
+    assert XSS_TEXT in dialog.locator("h4").first.inner_text()
+    assert XSS_TEXT in dialog.locator("li").first.inner_text()
+    assert dialog.locator(".wn-break").count() == 1
+    assert "+ 1 internal change (build, tests, docs)" in dialog.inner_text()
+
+
+def verify_whats_new(page, browser):
+    # Click the real trigger, with the production Content-Security-Policy.
+    trigger = page.get_by_role("button", name="What's new")
+    trigger.wait_for(state="visible")
+    page.evaluate("window.wnViolations = []")
+    trigger.click()
+    dialog = page.get_by_role("dialog", name="What's new", exact=True)
+    dialog.wait_for(state="visible")
+    assert_safe_notes(page, dialog)
+    assert dialog.get_by_text("Old fix", exact=True).is_visible()
+    assert "+ " + XSS_TEXT + " internal changes" in dialog.inner_text()
+    links = dialog.locator("a").evaluate_all(
+        "links => links.map(a => [a.getAttribute('href'), a.target, a.rel])"
+    )
+    repo = "https://github.com/dwightmulcahy/qwixx_ai_next"
+    assert links == [
+        [repo + "/pull/151", "_blank", "noopener noreferrer"],
+        [repo + "/pull/152", "_blank", "noopener noreferrer"],
+        [repo + "/releases", "_blank", "noopener noreferrer"],
+    ]
+    dialog.get_by_role("button", name="Got it").click()
+    dialog.wait_for(state="hidden")
+    trigger.focus()
+    page.keyboard.press("Enter")
+    dialog.wait_for(state="visible")
+    dialog.get_by_role("button", name="Close", exact=True).click()
+    dialog.wait_for(state="hidden")
+    assert not page.evaluate("window.wnViolations")
+
+    # An upgrade opens automatically, excludes older releases, and summarizes
+    # internal-only releases. An invalid repository cannot create any link.
+    upgraded = browser.new_page()
+    try:
+        errors = []
+        upgraded.on("pageerror", lambda error: errors.append(str(error)))
+        upgraded.add_init_script("""
+            localStorage.setItem('qwixx.seenVersion', '1.0.0');
+            window.wnViolations = [];
+            document.addEventListener('securitypolicyviolation', e => {
+                if (e.violatedDirective === 'require-trusted-types-for') window.wnViolations.push(e.violatedDirective);
+            });
+        """)
+        upgraded.route("**/changelog.json", lambda route: route.fulfill(
+            json={**NOTES, "repository": 'owner/repo"><img src=x onerror="window.wnXss=1">'}
+        ))
+        response = upgraded.goto("http://127.0.0.1:18765/", wait_until="domcontentloaded")
+        csp = response.headers["content-security-policy"]
+        assert "require-trusted-types-for 'script'" in csp
+        assert "trusted-types qwixx-html" in csp
+        automatic = upgraded.get_by_role("dialog", name="What's new since v1.0.0", exact=True)
+        automatic.wait_for(state="visible")
+        assert_safe_notes(upgraded, automatic)
+        assert "Also v2.0.0: internal changes only" in automatic.inner_text()
+        assert "Old fix" not in automatic.inner_text()
+        assert automatic.locator("a").count() == 0
+        assert "(#151)" in automatic.inner_text()
+        assert upgraded.evaluate("localStorage.getItem('qwixx.seenVersion')") == NOTES["current"]
+        automatic.get_by_role("button", name="Got it").click()
+        automatic.wait_for(state="hidden")
+        assert not errors, errors
+        assert not upgraded.evaluate("window.wnViolations")
+        # Negative control: raw HTML is still rejected by Chromium, not merely
+        # absent from the console because enforcement was turned off.
+        assert upgraded.evaluate("""() => {
+            try { document.createElement('div').innerHTML = '<b>blocked</b>'; }
+            catch (error) { return error instanceof TypeError; }
+            return false;
+        }""")
+    finally:
+        upgraded.close()
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="qwixx-smoke-") as directory:
+        # Stage a copy so the release-only changelog is available without
+        # touching or generating any release artifact in the checkout.
+        package = Path(directory) / "qwixx_ai"
+        shutil.copytree(Path(__file__).resolve().parents[1] / "qwixx_ai", package)
+        (package / "changelog.json").write_text(json.dumps(NOTES), encoding="utf-8")
         env = dict(os.environ, QWIXX_DATA=str(Path(directory) / "runs"), QWIXX_CENTRAL_WORKERS="0", QWIXX_PUBLIC_ORIGIN="http://127.0.0.1:18765")
         process = subprocess.Popen(
             [sys.executable, "-m", "qwixx_ai.distributed", "--host", "127.0.0.1", "--port", "18765"],
-            env=env,
+            env=env, cwd=directory,
         )
         try:
             for _ in range(90):
@@ -97,6 +206,12 @@ def main():
                     page = browser.new_page()
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.add_init_script("""
+                        window.wnViolations = [];
+                        document.addEventListener('securitypolicyviolation', e => {
+                            if (e.violatedDirective === 'require-trusted-types-for') window.wnViolations.push(e.violatedDirective);
+                        });
+                    """)
                     page.goto("http://127.0.0.1:18765/", wait_until="domcontentloaded")
                     welcome = page.locator("#welcome-modal")
                     welcome.wait_for(state="visible", timeout=30000)
@@ -115,6 +230,7 @@ def main():
                     wait_for_condition(page, "document.querySelector('#boards').innerHTML.length > 100", timeout=30000)
                     assert page.evaluate("sessionStorage.getItem('qwixx-play-mode')") == "guest"
                     dismiss_first_roller(page)
+                    verify_whats_new(page, browser)
                     audit_accessibility(page, "Active gameplay")
                     theme = page.locator("#theme-select")
                     theme.select_option("light")
