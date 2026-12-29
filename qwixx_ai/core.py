@@ -14,12 +14,15 @@ class Board:
                 and (n != ORDER[c][-1] or len(self.rows[c]) >= 5))
     def can_lock(self,c,n,locks):
         return self.can(c,n,locks) and n==ORDER[c][-1] and len(self.rows[c])>=5
-    def score(self,locks):
-        total=0
+    def row_scores(self,locks):
+        """Points for each row, including an earned lock mark but not penalties."""
+        scores=[]
         for c,row in enumerate(self.rows):
             k=len(row)+(1 if c in locks and row and row[-1]==ORDER[c][-1] else 0)
-            total+=k*(k+1)//2
-        return total-5*self.penalties
+            scores.append(k*(k+1)//2)
+        return scores
+    def score(self,locks):
+        return sum(self.row_scores(locks))-5*self.penalties
 
 class Game:
     def __init__(self,n=4,seed=None):

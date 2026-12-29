@@ -651,6 +651,7 @@ def test_top10_cards_follow_requested_metric_order():
     leaderboard = html.split("const metric=[", 1)[1].split("];", 1)[0]
     expected = [
         "key:'highest_score'",
+        "key:'highest_row_score'",
         "key:'win_rate'",
         "key:'average_place'",
         "key:'average_score'",

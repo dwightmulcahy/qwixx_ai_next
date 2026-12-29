@@ -27,7 +27,8 @@ def completed(scores, penalties=0, turns=19):
     return SimpleNamespace(
         done=True,
         scores=lambda: scores,
-        boards=[SimpleNamespace(penalties=penalties)],
+        boards=[SimpleNamespace(penalties=penalties, row_scores=lambda locks: [0, 0, 0, 0])],
+        locks=set(),
         turn=turns,
     )
 

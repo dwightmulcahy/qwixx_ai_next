@@ -6,6 +6,7 @@ import time
 
 import pytest
 
+from qwixx_ai.core import Board, Game
 from qwixx_ai.player_stats import PlayerStats
 
 
@@ -13,7 +14,8 @@ def completed(scores, penalties=0, turns=19):
     return SimpleNamespace(
         done=True,
         scores=lambda: scores,
-        boards=[SimpleNamespace(penalties=penalties)],
+        boards=[SimpleNamespace(penalties=penalties, row_scores=lambda locks: [0, 0, 0, 0])],
+        locks=set(),
         turn=turns,
     )
 
@@ -74,6 +76,10 @@ def test_existing_results_are_migrated_and_places_backfilled(tmp_path):
     columns = {row[1] for row in store.db.execute("PRAGMA table_info(results)")}
     assert "place" in columns
     assert "ai_names" in columns
+    assert "highest_row_score" in columns
+    assert store.db.execute("SELECT highest_row_score FROM results").fetchall() == [(None,), (None,)]
+    assert store.leaderboard()["rankings"]["highest_row_score"] == []
+    assert store.leaderboard()["rankings"]["highest_score"][0]["highest_score"] == 80
     assert store.db.execute("SELECT place FROM results ORDER BY created").fetchall() == [(2,), (1,)]
     assert store.stats("p1")["average_place"] == 1.5
     store.db.close()
@@ -235,5 +241,77 @@ def test_duplicate_challenge_result_cannot_change_winner(tmp_path):
         assert stats["games"] == 1
         assert stats["wins"] == 0
         assert stats["losses"] == 1
+    finally:
+        store.db.close()
+
+
+def test_row_scoring_matches_game_total_and_counts_only_earned_lock_bonus():
+    board = Board(rows=[list(range(2, 13)), list(range(2, 12)),
+                        [12, 11, 9, 8, 5, 2], []], penalties=2)
+    assert board.row_scores({0, 1, 2, 3}) == [78, 55, 28, 0]
+    assert board.score({0, 1, 2, 3}) == 151
+    assert board.row_scores(set()) == [66, 55, 21, 0]
+
+
+def test_highest_row_leaderboard_persists_filters_and_excludes_unknown(tmp_path):
+    path = tmp_path / "rows.sqlite3"
+    store = PlayerStats(path)
+
+    def player(name, registered=True):
+        pid = store.create_profile(name)["id"]
+        if registered:
+            store.db.execute("UPDATE players SET email=? WHERE id=?", (name + "@example.com", pid))
+            store.db.commit()
+        return pid
+
+    def game(marks, *, locked=False, n=4):
+        g = Game(n=n, seed=1)
+        g.boards[0].rows[0] = list(range(2, 2 + marks))
+        if locked:
+            g.boards[0].rows[0][-1] = 12
+            g.locks.add(0)
+        g.boards[0].penalties = 2
+        # Another player's full row must not be included in the human ranking.
+        g.boards[1].rows[2] = list(range(12, 1, -1))
+        g.locks.add(2)
+        g.boards[1].penalties = 4
+        assert g.done
+        return g
+
+    alice, bob, old, guest = (player("Alice"), player("Bob"),
+                              player("Legacy"), player("Guest", False))
+    assert store.record("alice-1", alice, "champion", game(10, locked=True))
+    assert store.record("alice-2", alice, "champion", game(5))
+    assert store.record("bob-1", bob, "champion", game(10))
+    assert not store.record("bob-1", bob, "champion", game(11, locked=True))
+    assert store.record("legacy", old, "champion", game(11, locked=True))
+    store.db.execute("UPDATE results SET highest_row_score=NULL WHERE session_id='legacy'")
+    store.db.commit()
+    assert store.record("guest", guest, "champion", game(11, locked=True))
+    assert store.record("bob-beginner", bob, "beginner", game(11, locked=True))
+    assert store.record("bob-challenge", bob, "champion", game(11, locked=True, n=2),
+                        game_mode="challenge_champion")
+    # Zero is a known score, not an unknown historical result.
+    zero = player("Zero")
+    assert store.record("zero", zero, "champion", game(0))
+    store.db.close()
+
+    store = PlayerStats(path)
+    try:
+        ranking = store.leaderboard("champion")["rankings"]["highest_row_score"]
+        assert [(p["name"], p["highest_row_score"]) for p in ranking] == [
+            ("Alice", 66), ("Bob", 55), ("Zero", 0)]
+        assert store.leaderboard("champion", limit=1)["rankings"]["highest_row_score"] == ranking[:1]
+        assert store.leaderboard("beginner")["rankings"]["highest_row_score"][0]["highest_row_score"] == 78
+        assert store.leaderboard("champion", game_mode="challenge_champion")["rankings"]["highest_row_score"][0]["highest_row_score"] == 78
+        assert store.leaderboard()["rankings"]["highest_row_score"][0]["name"] == "Bob"
+        assert any(p["name"] == "Legacy" for p in store.leaderboard("champion")["rankings"]["highest_score"])
+        assert "email" not in str(ranking)
+        for i in range(12):
+            pid = player(f"Extra{i:02}")
+            assert store.record(f"extra-{i}", pid, "champion", game(1))
+        limited = store.leaderboard("champion", limit=99)["rankings"]["highest_row_score"]
+        assert len(limited) == 10
+        assert [p["name"] for p in limited[2:]] == [f"Extra{i:02}" for i in range(8)]
     finally:
         store.db.close()
