@@ -90,9 +90,9 @@ NOTES = {
 def assert_safe_notes(page, dialog):
     assert dialog.locator("img, script, iframe, [onerror], [onclick]").count() == 0
     assert page.evaluate("window.wnXss === undefined")
-    assert XSS_TEXT in dialog.locator("h3").first.inner_text()
-    assert XSS_TEXT in dialog.locator("h4").first.inner_text()
-    assert XSS_TEXT in dialog.locator("li").first.inner_text()
+    assert XSS_TEXT in dialog.locator("h3").first.text_content()
+    assert XSS_TEXT in dialog.locator("h4").first.text_content()
+    assert XSS_TEXT in dialog.locator("li").first.text_content()
     assert dialog.locator(".wn-break").count() == 1
     assert "+ 1 internal change (build, tests, docs)" in dialog.inner_text()
 
